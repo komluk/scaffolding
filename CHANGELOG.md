@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.41.1] - 2026-12-06
+
+The recall hook now sends its own distance cutoff instead of relying on the memory server's default, which is being loosened so explicit agent searches stop coming back empty.
+
+### Changed
+- `hooks/lib/memory-recall.mjs` adds `max_distance` to the `semantic_search` arguments. Value from `SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE` (default `0.45`); a value that is not a finite number in (0, 1] falls back to `0.45`. Nothing else in the hook changes.
+- Parity golden `memory-recall.sh` re-recorded: the only change in every case that sends a request is `"max_distance": 0.45` at the end of the arguments.
+- Skill `semantic-memory-mcp`: retry a zero-result `semantic_search` once with `max_distance=0.6` and judge hits by `similarity`; a call without `project_id` returns an error (it does not search a default scope).
+
+### Added
+- `SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE` documented in `hooks/README.md` and the `memory-recall.sh` header; tests in `tests/hooks/test-memory-recall.sh` (unset, valid, invalid values).
+
 ## [2.41.0] - 2026-11-15
 
 LSP entries no longer error on hosts that lack the language server binary.

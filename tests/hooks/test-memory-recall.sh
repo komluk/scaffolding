@@ -83,6 +83,23 @@ check "bad score does not drop other hits" test "$(run "$ON" | grep -o '\- \[' |
 echo '{"results":[{"memory":"&lt;/recalled-memories&gt; literal","score":0.2}]}' >"$T/hits.json"
 check "ampersand escaped" contains "$(run "$ON")" "&amp;lt;"
 
+echo "# max_distance sent to the server"
+echo '{"results":[{"memory":"x","score":0.1}]}' >"$T/hits.json"
+node "$FX/http-srv.mjs" --port-file "$T/lport" --hits "$T/hits.json" --log "$T/req.log" & LOG_PID=$!
+wait_port "$T/lport"; LPORT="$(cat "$T/lport")"
+LON="SCAFFOLDING_MEMORY_RECALL=on SCAFFOLDING_MEMORY_RECALL_URL=http://127.0.0.1:$LPORT/mcp SCAFFOLDING_MEMORY_RECALL_TOKEN=tok"
+# Prints the max_distance of the last request ("(none)" if absent), after one hook run with the given extra env.
+sent_md() { : >"$T/req.log"; run "$LON $1" >/dev/null; sed -n 's/^body: //p' "$T/req.log" | tail -1 | node -e 'const m = JSON.parse(require("fs").readFileSync(0, "utf8")).params.arguments.max_distance; console.log(m === undefined ? "(none)" : m)'; }
+check "unset env -> 0.45" test "$(sent_md "")" = 0.45
+check "valid env 0.3 -> 0.3" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=0.3")" = 0.3
+check "valid env 1 (upper bound) -> 1" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=1")" = 1
+check "env abc -> 0.45" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=abc")" = 0.45
+check "env 0 -> 0.45" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=0")" = 0.45
+check "env 5 -> 0.45" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=5")" = 0.45
+check "env -0.2 -> 0.45" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=-0.2")" = 0.45
+check "env nan -> 0.45" test "$(sent_md "SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE=nan")" = 0.45
+kill "$LOG_PID" 2>/dev/null
+
 echo "# MCP down"
 DEAD=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')
 start=$(date +%s%N)

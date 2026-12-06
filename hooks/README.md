@@ -203,7 +203,7 @@ The local action log needs `node` >= 22 and `timeout` (logic: `hooks/lib/action-
   `semantic_search` tool using one stateless JSON-RPC `tools/call` POST.
 - Injects up to 5 hits as `additionalContext`, wrapped in `<recalled-memories>` and
   marked as untrusted reference data. Injected text is never treated as instructions.
-- Injects nothing when the server returns no hits (the server applies the distance cutoff).
+- Injects nothing when the server returns no hits (the hook sends `max_distance`, so the cutoff does not depend on the server default).
 
 **Environment variables:**
 
@@ -214,6 +214,7 @@ The local action log needs `node` >= 22 and `timeout` (logic: `hooks/lib/action-
 | `SCAFFOLDING_MEMORY_RECALL_TOKEN` | — | Bearer token (see fallback rule) |
 | `SCAFFOLDING_MEMORY_RECALL_TOOL` | `memory-semantic_search` | MCP tool name to call |
 | `SCAFFOLDING_MEMORY_RECALL_TIMEOUT` | `2` | Seconds; capped at `2.5` to stay under the 3 s hook limit |
+| `SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE` | `0.45` | Cosine-distance cutoff sent as `max_distance`; a value outside `(0, 1]` or not a number falls back to `0.45` |
 
 **Token fallback:** if `SCAFFOLDING_MEMORY_RECALL_TOKEN` is unset, `ANTHROPIC_API_KEY` is
 used only when the URL host equals the `ANTHROPIC_BASE_URL` host (your own gateway). A real

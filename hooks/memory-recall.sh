@@ -3,7 +3,7 @@
 #
 # When SCAFFOLDING_MEMORY_RECALL=on, sends the prompt (first 500 chars) to the memory MCP
 # `semantic_search` tool with one stateless JSON-RPC `tools/call` POST and injects the hits
-# as additionalContext. The server applies the distance cutoff, so an empty result means
+# as additionalContext. The distance cutoff is sent explicitly (max_distance), so an empty result means
 # "no relevant memory" and nothing is injected.
 #
 # Config (env only, nothing hard-coded):
@@ -15,6 +15,7 @@
 #                                     own gateway), so a real API key never goes to a third party.
 #   SCAFFOLDING_MEMORY_RECALL_TOOL    tool name (default memory-semantic_search)
 #   SCAFFOLDING_MEMORY_RECALL_TIMEOUT seconds (default 2, capped at 2.5 to stay under the 3 s hook limit)
+#   SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE cosine-distance cutoff sent as max_distance (default 0.45; must be in (0, 1], else the default)
 #
 # Fail-silent: on any error, timeout, skip or zero hits it prints nothing and exits 0.
 # Redirects are refused and proxies ignored, so the token only ever goes to the configured URL.

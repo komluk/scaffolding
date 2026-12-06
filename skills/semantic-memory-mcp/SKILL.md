@@ -52,11 +52,13 @@ Manual calls are for *targeted* mid-task queries and explicit stores.
   The `memory-project-id` SessionStart hook injects the value to use (a
   `scaffold:<hash>`: the id pinned in the repo-root `.scaffolding.json`, else
   derived from the git remote); pass that exact value to
-  every `semantic_search` / `semantic_recall` / `semantic_store` call. If no
-  `project_id` is provided in session context, the backend uses a shared
-  `default` namespace. Note: `project_id` (this section's mem0 axis) is distinct
+  every `semantic_search` / `semantic_recall` / `semantic_store` call. A call
+  without `project_id` returns an error; it does not search a default scope.
+  Note: `project_id` (this section's mem0 axis) is distinct
   from `corpus` (used by `search_context`/notes/`trigger_ingest`, one of three
   NFS share directories) — don't conflate the two.
+- **Zero results?** Retry once with `max_distance=0.6` and judge the hits by their
+  `similarity` field (weak matches are noise).
 
 ### Examples:
 ```
