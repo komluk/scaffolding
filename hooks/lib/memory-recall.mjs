@@ -27,6 +27,13 @@ import { splitlinesPy } from './pystd.mjs';
 import { hostnameOf, portOf, urlsplit } from './pyurl.mjs';
 
 const USER_AGENT = 'scaffolding-memory-recall';
+const DEFAULT_MAX_DISTANCE = 0.45;
+
+/** SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE as a number in (0, 1]; anything else (unset, "abc", 0, 5, nan) gives the default */
+export function maxDistance(raw) {
+  const v = parseFloatPy(raw ?? '');
+  return v !== null && Number.isFinite(v) && v > 0 && v <= 1 ? v : DEFAULT_MAX_DISTANCE;
+}
 
 // ---------------------------------------------------------------- prompt filter
 // re.match(r"^(ok|tak|dzięki|dzieki|thanks|yes|no|nie|go|dalej)\W*$", prompt, re.I)
@@ -268,6 +275,7 @@ export async function run(env, stdinText) {
   const args = new Map([
     ['query', cpHead(prompt, 500)],
     ['limit', 5n],
+    ['max_distance', maxDistance(env.SCAFFOLDING_MEMORY_RECALL_MAX_DISTANCE)],
   ]);
   if (/^scaffold:[0-9a-f]{8,64}$/.test(env.RECALL_PID ?? '')) args.set('project_id', env.RECALL_PID);
   const body = Buffer.from(
