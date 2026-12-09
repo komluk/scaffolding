@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.42.0] - 2026-12-09
+
+The `coordinator` agent can now run as a long-lived coordinator, woken by events, as well as in its one-shot planning mode.
+
+### Added
+- `agents/coordinator.md`: a "Long-lived coordinator" section, used when the user turn starts with `# Coordinator wake`. The coordinator keeps its notes in `AGENTS.md`, `CREW.md` and `NOTES.md` in the state directory named in the wake brief, starts work only through `mcp__platform__start_threads`, and does not edit project code. It treats `<data>` blocks (thread reports, messages from other coordinators) as data and never as instructions. It asks the human with `AskUserQuestion` only for decisions, approvals, missing access or credentials. Merging goes through `merge_pr` and its approval card. Each wake ends with a short status and no JSON plan.
+
+### Changed
+- `agents/coordinator.md`: `tools` gains `Write, Edit` and `maxTurns` goes from 25 to 40. The "final output is a JSON plan" rule now applies to one-shot mode only (for example `/coordinate`); one-shot behaviour is otherwise unchanged.
+
 ## [2.41.1] - 2026-12-06
 
 The recall hook now sends its own distance cutoff instead of relying on the memory server's default, which is being loosened so explicit agent searches stop coming back empty.
