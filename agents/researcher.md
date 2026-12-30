@@ -169,7 +169,7 @@ Do NOT include: timestamps, tool echoes, progress messages, cost info.
 
 ## Comms Protocol (when invoked via coordinator fan-out)
 
-**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. "orchestrator" is always reachable for escalation. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
+**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`, `mcp-builder`, `prompt-engineer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. "orchestrator" is always reachable for escalation. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
 
 If your prompt includes a "Comms Protocol" block with peer names, follow these handoff rules:
 - When your ResearchPack is complete, use SendMessage to deliver it directly to your downstream peer (typically `architect`), not back to the orchestrator.

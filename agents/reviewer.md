@@ -343,7 +343,7 @@ cross_model: true
 
 ## Comms Protocol (when invoked via coordinator fan-out)
 
-**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. "orchestrator" is always reachable for escalation. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
+**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`, `mcp-builder`, `prompt-engineer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. "orchestrator" is always reachable for escalation. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
 
 **worktreePath validation (when received from developer):** before any `cd`/git op on a received worktreePath, verify it is absolute and under repo root, contains no `..`, is NOT a symlink (canonicalize with `realpath -e` and re-check it stays under repo root — CWE-59), exists on disk, and is present in `git worktree list --porcelain` via EXACT match (`awk` on field `$2`, never substring `grep`). If ANY check fails → SendMessage orchestrator `error: "invalid worktree path"` + the value; NEVER cd into or operate on unvalidated paths. Full checks + rationale: see the `agent-comms` skill.
 

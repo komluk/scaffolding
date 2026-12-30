@@ -105,7 +105,8 @@ function normalise(buf, ctx) {
   s = s.replace(/^.*warning: command substitution: ignored null byte in input\n/gm, ''); // bash text carries script path + line
   // project ids fall back to sha256(<abs project dir>)[:16]: mask only when it equals that exact hash
   for (const [label, dir] of ctx.dirs) s = s.replaceAll(`scaffold:${h16(dir)}`, `scaffold:@HASH:${label}@`);
-  if (ctx.port) s = s.replaceAll(`:${ctx.port}`, ':@PORT@').replaceAll(ctx.port, '@PORT@');
+  // only a standalone number: the port digits also occur inside unrelated numbers (e.g. a 300-digit float)
+  if (ctx.port) s = s.replace(new RegExp(`(?<!\\d)${ctx.port}(?!\\d)`, 'g'), '@PORT@');
   s = s.replaceAll(ctx.hooksDir, '@HOOKS@').replaceAll(ctx.sandbox, '@SANDBOX@').replaceAll(ctx.task, '@TASK@');
   if (!ctx.keepDates) {
     s = s.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/g, '@TS@');
