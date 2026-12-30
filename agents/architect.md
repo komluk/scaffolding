@@ -412,7 +412,7 @@ Use markers: `[VERIFIED]`, `[UNVERIFIED]`, `[DEPRECATED-RISK]` for all API refer
 
 ## Comms Protocol (when invoked via coordinator fan-out)
 
-**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. "orchestrator" is always reachable for escalation. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
+**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`, `mcp-builder`, `prompt-engineer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. "orchestrator" is always reachable for escalation. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
 
 **Peer existence check:** Before SendMessage to upstream `researcher` (or any peer beyond the immediate downstream), verify the recipient is listed in your "peer names" parameter. If `researcher` is NOT in your peer list, escalate to orchestrator with `error: "missing_upstream_peer", required: "researcher"` instead of attempting SendMessage. NEVER wait indefinitely for a peer that was not spawned.
 

@@ -128,7 +128,7 @@ coordinator MAY additionally parallelize **independent writer teammates**
 ```
 ## Comms Protocol
 
-**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
+**Recipient validation:** validate any SendMessage `to:` against the agent whitelist — exact match first (`researcher`, `architect`, `developer`, `reviewer`, `gitops`, `orchestrator`, `analyst`, `debugger`, `optimizer`, `devops`, `tech-writer`, `mcp-builder`, `prompt-engineer`), then a single trailing `-<digit>`/`-<word>` suffix-strip and re-check; reject (escalate to orchestrator, NEVER send) otherwise. Full algorithm + PASS/FAIL test cases: see the `agent-comms` skill.
 
 You are a NAMED peer: your name is "<your-name>".
 Other peers reachable in this run: <comma-separated-peer-names>.
