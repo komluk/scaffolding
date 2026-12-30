@@ -84,7 +84,8 @@ const srv = http.createServer((req, res) => {
     }, delay);
   });
 });
-srv.listen(0, '127.0.0.1', () => {
+// PARITY_SERVER_PORT pins the port (default: a free one); lets the parity runner reproduce port-dependent output masking
+srv.listen(Number(process.env.PARITY_SERVER_PORT || 0), '127.0.0.1', () => {
   const tmp = `${portFile}.tmp`;
   fs.writeFileSync(tmp, String(srv.address().port));
   fs.renameSync(tmp, portFile); // appears atomically
