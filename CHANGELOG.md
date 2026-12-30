@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.43.0] - 2026-12-30
+
+Agent messages can now reach `mcp-builder` and `prompt-engineer`, and the coordinator prefers a single agent by default.
+
+### Fixed
+- The SendMessage recipient whitelist (`skills/agent-comms/SKILL.md` and the inline copies in the agent files) omitted `mcp-builder` and `prompt-engineer`, so messages to them were rejected. Both are now whitelisted. `coordinator` stays excluded on purpose. New test `tests/hooks/test-agent-comms-whitelist.sh` keeps the lists in sync and checks the documented two-stage match.
+- The hook parity runner (`tests/hooks/parity/run.mjs`) masked the random server port inside longer numbers, so the test failed at random. It now masks only a standalone number. `PARITY_SERVER_PORT` pins the port to reproduce the failure.
+
+### Changed
+- `agents/coordinator.md`: one agent is the default. Work runs in parallel only when it is independent and touches different files; dependent stages are chained with `depends_on` in long-lived mode. This is prompt guidance; its effect has not been measured.
+
 ## [2.42.0] - 2026-12-09
 
 The `coordinator` agent can now run as a long-lived coordinator, woken by events, as well as in its one-shot planning mode.
