@@ -1,9 +1,9 @@
 # claude-scaffolding
 
-[![Version](https://img.shields.io/badge/version-2.20.0-blue?style=flat-square)](https://github.com/komluk/scaffolding/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE) [![Works with Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2?style=flat-square)](https://github.com/komluk/scaffolding) [![Agents](https://img.shields.io/badge/agents-13-orange?style=flat-square)](agents/) [![Skills](https://img.shields.io/badge/skills-39-orange?style=flat-square)](skills/) [![Commands](https://img.shields.io/badge/commands-21-orange?style=flat-square)](commands/) [![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/komluk-scaffolding)](https://www.claudepluginhub.com/plugins/komluk-scaffolding?ref=badge)
+[![Version](https://img.shields.io/badge/version-2.44.0-blue?style=flat-square)](https://github.com/komluk/scaffolding/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE) [![Works with Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2?style=flat-square)](https://github.com/komluk/scaffolding) [![Agents](https://img.shields.io/badge/agents-13-orange?style=flat-square)](agents/) [![Skills](https://img.shields.io/badge/skills-39-orange?style=flat-square)](skills/) [![Commands](https://img.shields.io/badge/commands-22-orange?style=flat-square)](commands/) [![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/komluk-scaffolding)](https://www.claudepluginhub.com/plugins/komluk-scaffolding?ref=badge)
 
 Spec-driven multi-agent orchestration for Claude Code — pure markdown, zero backend,
-runs on the stock runtime. 13 agents, 39 skills, 21 commands, 20 hooks, per-phase model
+runs on the stock runtime. 13 agents, 39 skills, 22 commands, 23 hooks, per-phase model
 tiers, opt-in lifecycle hooks, optional cross-device semantic memory.
 
 ## Overview
@@ -23,15 +23,22 @@ Everything is markdown files — agents, skills, commands, hooks. No database, n
 - **13 specialized agents** — analyst, architect, developer, reviewer, debugger, prompt-engineer, mcp-builder, and more, each with a focused role.
 - **Spec-driven workflows** — OpenSpec-style specs keep work grounded and reproducible.
 - **Parallel multi-agent coordination** — fan out work across agents and route results via peer-to-peer comms.
-- **Opinionated guardrails** — 18 safety and lifecycle hooks block destructive commands, hard-deny disallowed subagents, and enforce per-phase conventions.
+- **Opinionated guardrails** — 23 safety and lifecycle hooks block destructive commands, hard-deny disallowed subagents, and enforce per-phase conventions.
 - **Extensible** — `/create-skill` scaffolds your own orchestration-compatible skills; `/learn` distills insights into reusable skills and memory entries.
 
 ## Highlights
 
-Everything below is **opt-in or default-safe** — existing installs behave exactly
-as before until you set a flag or invoke a new agent. See the [CHANGELOG](CHANGELOG.md)
-for full release history and current version.
+Two behaviours are **on by default**:
 
+- The commit gate runs your project's validation on `git commit` and **blocks a
+  failing commit**. Opt out: `git config scaffolding.precommitValidation false`.
+- New worktrees get a **copy of git-ignored `node_modules`**. Opt out:
+  `git config scaffolding.copyNodeModules false`.
+
+See the [CHANGELOG](CHANGELOG.md) for full release history and current version.
+
+- **`/scaffolding:team` command** (opt-in, token heavy): parallel builders with
+  an executable check and a skeptic, in rounds — see [Team runs](#team-runs-scaffoldingteam).
 - **`/specs:run` command:** executes the `workflows/workflow.yaml` step graph
   end-to-end via delegated agents, implementing the complexity gate, IMPL/REVIEW
   issue graph, retry loops, and integration review (experimental).
@@ -96,6 +103,66 @@ Available flags:
 <!-- TODO: Video demo slot — add asciinema/GIF recording here -->
 
 > 📹 Demo: _(asciinema/GIF coming soon)_
+
+## Team runs: `/scaffolding:team`
+
+```
+/scaffolding:team <task> [--check "<command>"] [--mode split|compete] [--workers N] [--rounds N]
+```
+
+The coordinator plans, builders work in parallel in separate git worktrees, the
+work is integrated, the check command is run, a skeptic tries to break the
+result, and the coordinator assigns the next round. It is **opt-in and token
+heavy**.
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--check` | detected | Command that proves the work (exit 0). If you give one that is unusable (empty, multi-line, cannot fail such as `true`, over 4000 characters), the run returns `error` before any agent starts; it is never replaced. If you give none and none can be determined: one builder, one round, result not verified |
+| `--mode` | coordinator decides | `split` (separate files) or `compete` (same problem). The coordinator may still choose `solo` |
+| `--workers` | 3 (max 5) | Builders |
+| `--rounds` | 4 (max 8) | Round limit |
+
+The result is the branch `team/<id>`; your checkout is not switched and nothing
+is merged into your branch. Uncommitted changes are not part of the input.
+A red check leads to the next round, within the round limit and the stop rules
+(for example two rounds without progress, or a check that cannot be executed).
+Status is `done`, `done_needs_review` (check passed, a human must look),
+`stopped` or `error`. Any change to an existing test or to check configuration,
+or a planner-chosen check that is neither quoted in backticks in the task (with a
+space, path or file extension in it) nor a plain standard command with a few safe
+options, ends as `done_needs_review`.
+
+If your checkout's fingerprint (HEAD, branch, `git status`, `git diff HEAD`)
+differs between start and end, or cannot be compared, every exit reports it
+(`user_checkout_changed`) and `done` becomes `done_needs_review`. The
+fingerprint does not see content changes in untracked or ignored files, and does
+not cover `.scaffolding` or `.claude/worktrees`.
+
+The check runs with `bash`. It is refused if it contains a `..` segment (so
+`cd a && ... && cd ..` too), `~`, `$HOME`, `$OLDPWD`, `--git-dir`,
+`--git-common-dir`, `--show-toplevel`, a `cd`/`pushd`/`popd` that is not into a
+literal relative directory, or an absolute path that is in your checkout (also
+after `>`, `<`, `=` or attached to an option) or resolves into it through a
+symlink. A builder that changed
+files in the last round it took part in must be merged (except in `compete`,
+where only the winner is). An objection blocks `done` when the skeptic
+reproduced it and it is critical or major, or breaks a requirement quoted word
+for word from the task. It stands until a skeptic reply with a valid check proof
+reports it fixed, with evidence, on a changed team branch; every exit other than
+`done` lists it. The skeptic may instead withdraw it as a false alarm: the result
+is then `done_needs_review` rather than `done`, and it is listed in
+`withdrawn_objections`. The code cannot judge how good the skeptic's evidence is.
+An agent that reports `ok=false` for a git step or the check is not asked again. A skip marker in a new test file is listed but does not prevent
+`done`.
+Flags left at the end of the task text in an object argument are an `error`. In headless mode (`claude -p`) set
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
+
+## Commit validation
+
+A `git commit` made through Claude Code's Bash tool runs the project's own
+validation first, and a failure or timeout blocks the commit. Details and limits:
+[hooks/README.md](hooks/README.md). Opt out per repo:
+`git config scaffolding.precommitValidation false`.
 
 ## Install
 
@@ -168,12 +235,12 @@ claude-scaffolding/
 ├── skills/         39 skills (api-design, error-handling, necessity-first, pattern-recognition,
 │                    skill-authoring, spec-*, mui-styling, python-patterns,
 │                    sofa-search, testing-strategy, ...)
-├── commands/       21 slash commands: 10 top-level (context, create-skill,
+├── commands/       22 slash commands: 11 top-level (context, create-skill,
 │                    init-openspec, init-rules, init-scaffolding, learn, memory,
-│                    doctor, sofa, worktree-gc) + 11 in `commands/specs/` (apply, archive,
+│                    doctor, sofa, team, worktree-gc) + 11 in `commands/specs/` (apply, archive,
 │                    bulk-archive, continue, explore, ff, new, onboard, run, sync,
 │                    verify) — namespaced OpenSpec commands
-├── hooks/          17 safety + lifecycle hooks (block-destructive-rm,
+├── hooks/          23 safety + lifecycle hooks (block-destructive-rm,
 │                    block-subagent, block-env-write, pre-commit-validation,
 │                    post-edit-format, completion-nudge, file-size-warn, notify,
 │                    session-start-protocol, auto-init-check, memory-project-id, ...)
@@ -181,7 +248,7 @@ claude-scaffolding/
 │                    agents/skills overview, responsibility matrix)
 ├── validators/     Validation scripts (circuit-breaker, validate-agent-frontmatter, validate-agent-output, validate-skill)
 ├── output-styles/  output-frontmatter definition
-├── workflows/      `workflow.yaml` — declarative step graph executed by `/specs:run`
+├── workflows/      `workflow.yaml` (step graph for `/specs:run`), `team.js` (`/scaffolding:team`)
 ├── CLAUDE.md       Main project prompt
 └── settings.json   Hooks + statusline + permissions
 ```

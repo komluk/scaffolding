@@ -15,14 +15,19 @@ This directory contains hooks that run automatically during Claude Code workflow
 - Non-blocking (allows edit to proceed)
 
 ### 2. pre-commit-validation.sh
-**Type:** PreToolUse hook (for git commit operations)
-**Triggers:** Before git commit commands
+**Type:** PreToolUse hook (matcher `Bash`)
+**Triggers:** A Bash command that contains a `git commit` (`a && git commit`, `git -C d commit`, `cd d && git commit`, `git -c k=v commit`; not `--dry-run` or `--help`)
 **Purpose:** Runs validation checks to prevent committing broken code
 
 **What it does:**
 - Runs the first detected validation entrypoint (framework-agnostic): Makefile `test`/`check`/`validate`, justfile, package.json `validate`/`test`, pytest, `cargo test`, `go test ./...`, composer `test`, `./gradlew test` or `./mvnw test`
-- Warns and passes if no entrypoint is detected
-- Blocks commit if validation fails
+- Runs it in the repo the commit targets (hook cwd, followed through `cd` and `git -C`)
+- Blocks the commit (exit 2) if validation fails, printing the end of its output
+- Blocks on timeout: 570 s in total for all checks of one command (`SCAFFOLDING_PCV_TIMEOUT` can only lower it)
+- Warns and allows if validation could not start (exit 126/127, make's `Error 127`, npm's `no test specified`, pytest exit 5 for no tests collected), if no entrypoint is detected, or if `node` is not found
+- Skips branches `team/*` and `team-work/*` (used by `/scaffolding:team`, which runs its own check)
+- `$PWD`, `${PWD}`, `$(pwd)` and `$(git rev-parse --show-toplevel)` as a commit directory are read as the current repository; other substitutions are not resolved
+- **Known limits** (commit allowed, nothing validated): listed in the header of `pre-commit-validation.sh`. Not a security boundary
 - Skips entirely when every staged path (deletions included) is under `.github/` or `.gitea/`
 - Per-repo opt-out via local git config (nothing committed): `git config scaffolding.precommitValidation false` skips validation; unset or any other value keeps it on
 
@@ -160,6 +165,11 @@ or input over 256 KB. The hook also denies if `node` exits non-zero after the fa
 - `$HOME` entries outside the short protected list, and other users' home dirs below `/home/<user>`.
 - Remote pushes by other tools (`gh`, `hub`, API calls), and git config set in files instead of with `-c`.
 
+### 9. worktree-create.sh: `node_modules` copy
+**Type:** WorktreeCreate hook
+
+A new worktree gets a copy (not a symlink) of every git-ignored `node_modules` directory of the checkout, through `scripts/copy-node-modules.sh`. Existing targets and resumed worktrees are left alone. A directory is skipped when free space is below twice its size. Problems only warn. The copy uses `cp --reflink=auto` where `cp` supports it, otherwise plain `cp -a`. Opt out per repo: `git config scaffolding.copyNodeModules false`.
+
 ## PostToolUse(Edit|Write) ordering — CRITICAL
 
 The registered order in **both** `.claude-plugin/plugin.json` and `settings.json`
@@ -295,7 +305,7 @@ To temporarily disable hooks, comment them out in `.claude/settings.json`:
 1. **Fast execution** - Hooks should run quickly (< 5 seconds)
 2. **Clear output** - Always explain what the hook is doing
 3. **Non-breaking** - PostToolUse hooks should exit 0 to allow operation
-4. **Blocking when needed** - PreToolUse hooks can exit 1 to block bad operations
+4. **Blocking when needed** - PreToolUse hooks block with exit 2 (exit 1 does not block)
 5. **Helpful messages** - Guide users on how to fix issues
 
 ## Troubleshooting

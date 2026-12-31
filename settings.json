@@ -164,11 +164,12 @@
         ]
       },
       {
-        "matcher": "Bash(git commit:*)",
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/pre-commit-validation.sh"
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/pre-commit-validation.sh",
+            "timeout": 600
           }
         ]
       },

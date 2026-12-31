@@ -28,4 +28,30 @@ for pair in "block-env-write.sh:Edit|Write|MultiEdit|Bash" "block-destructive-rm
     check "$sc matcher is '$m' in settings.json" test "$(mt "/hooks/$sc" "$SJ")" = "$m"
 done
 
+# A matcher is tested against the tool NAME only; permission-rule syntax such as "Bash(git commit:*)" never matches "Bash".
+for f in "$PJ" "$SJ"; do
+    n=$(jq '[.hooks | to_entries[] | .value[]? | .matcher // "" | select(contains("("))] | length' "$f")
+    check "$(basename "$f"): no hook matcher contains '(' (found $n)" test "$n" = 0
+done
+check "pre-commit-validation matcher is 'Bash' in plugin.json" test "$(mt /hooks/pre-commit-validation.sh "$PJ")" = Bash
+check "pre-commit-validation matcher is 'Bash' in settings.json" test "$(mt /hooks/pre-commit-validation.sh "$SJ")" = Bash
+check "pre-commit-validation has an explicit timeout >= 300 s" test "$(jq '[.hooks.PreToolUse[].hooks[]|select(.command|endswith("/hooks/pre-commit-validation.sh"))|.timeout]|first // 0' "$PJ")" -ge 300
+
+# The gate stops its own checks before Claude Code cancels the hook (a cancelled hook lets the commit through).
+LIMIT=$(sed -n 's/^PCV_LIMIT_MAX=\([0-9]*\).*/\1/p' "$HOOKS_DIR/pre-commit-validation.sh" | head -1)
+for f in "$PJ" "$SJ"; do
+    t=$(jq '[.hooks.PreToolUse[].hooks[]|select(.command|endswith("/hooks/pre-commit-validation.sh"))|.timeout]|first // 0' "$f")
+    check "$(basename "$f"): registered pre-commit timeout (${t} s) > the script's limit (${LIMIT:-?} s)" test "${LIMIT:-0}" -gt 0 -a "$t" -gt "${LIMIT:-0}"
+done
+
+# The counts in the plugin and marketplace descriptions must match the repository (they went stale before).
+MJ="$ROOT/.claude-plugin/marketplace.json"
+n_agents=$(find "$ROOT/agents" -maxdepth 1 -name '*.md' | wc -l | tr -d ' ')
+n_skills=$(find "$ROOT/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
+n_cmds=$(find "$ROOT/commands" -name '*.md' | wc -l | tr -d ' ')
+n_hooks=$(jq -r '[.hooks[][].hooks[].command | select(contains("/hooks/")) | sub(".*/hooks/"; "") | sub("[ \"].*"; "")] | unique | length' "$PJ")
+want="$n_agents agents, $n_skills skills, $n_cmds commands, $n_hooks hooks"
+check "plugin.json description counts match the repo ($want)" contains "$(jq -r .description "$PJ")" "$want"
+check "marketplace.json description counts match the repo ($want)" contains "$(jq -r '.plugins[0].description' "$MJ")" "$want"
+check "every registered hook script exists" bash -c "jq -r '.hooks[][].hooks[].command | select(contains(\"/hooks/\")) | sub(\".*/hooks/\"; \"\") | sub(\"[ \\\"].*\"; \"\")' '$PJ' | sort -u | while read -r h; do test -f '$HOOKS_DIR/'\"\$h\" || { echo missing \$h; exit 1; }; done"
 finish

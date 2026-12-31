@@ -29,6 +29,16 @@ check "conversations link points to the share target" is_link_to "$WT/.scaffoldi
 echo spec >"$WT/.scaffolding/conversations/spec.md"
 check "write via worktree lands on the share" file_is "$T/share/conv/spec.md" spec
 
+echo "# create copies the checkout's ignored node_modules (copy, not link; git stays clean)"
+REPO3="$T/repo3"; git init -q "$REPO3"; printf 'node_modules/\n.scaffolding/\n' >"$REPO3/.gitignore"; git -C "$REPO3" add .gitignore; git -C "$REPO3" commit -q -m init
+mkdir -p "$REPO3/app/api/node_modules/dep"; echo dep >"$REPO3/app/api/node_modules/dep/i.js"; mkdir -p "$REPO3/app/api"; echo '{}' >"$REPO3/app/api/package.json"; git -C "$REPO3" add -f app/api/package.json; git -C "$REPO3" commit -q -m pkg
+WT3="$(create "$REPO3" dep | tail -n1)"
+check "nested ignored node_modules present in the new worktree" file_is "$WT3/app/api/node_modules/dep/i.js" dep
+check "it is a copy, not a symlink" test ! -L "$WT3/app/api/node_modules"
+check "git status in the new worktree is clean" test -z "$(git -C "$WT3" status --porcelain)"
+echo changed >"$WT3/app/api/node_modules/dep/i.js"
+check "editing the copy leaves the checkout alone" file_is "$REPO3/app/api/node_modules/dep/i.js" dep
+
 echo "# create again resumes"
 check "resume returns same path" test "$(create "$REPO" feat/x | tail -n1)" = "$WT"
 

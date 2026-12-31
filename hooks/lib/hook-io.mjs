@@ -26,9 +26,13 @@
 //                                 block-force-push (hooks/lib/guards.mjs), or nothing to allow. Reads only
 //                                 tool_input.file_path / tool_input.command (+ cwd for rm); non-string or malformed
 //                                 JSON -> allow (exit 0). Any other failure exits non-zero: the hooks then block.
+//   commit-scan                   stdin JSON -> `none` (not a git commit) | `legacy` (no command: validate the cwd) |
+//                                 `commit` followed by one `<skipCi 0|1>TAB<branch -|team|other>TAB<dir>` line per `git commit` in tool_input.command
+//                                 (hooks/lib/commit-scan.mjs). Malformed JSON prints nothing (allow).
 //   set-env FILE KEY VARNAME      set settings.env[KEY]=$VARNAME atomically (0600), python json.dump(indent=2)
 import fs from 'node:fs';
 import path from 'node:path';
+import { commitTargets } from './commit-scan.mjs';
 import { envWriteGuard, pushGuard, rmGuard } from './guards.mjs';
 
 // ---------------------------------------------------------------- python-compatible JSON parse
@@ -425,6 +429,21 @@ function cmdGuard([which]) {
   fs.writeSync(1, out);
 }
 
+function cmdCommitScan() {
+  let root;
+  try {
+    root = parseJson(readStdin());
+  } catch {
+    return;
+  }
+  const ti = lookup(root, ['tool_input'], new Map());
+  const cmd = ti instanceof Map ? ti.get('command') : undefined;
+  if (typeof cmd !== 'string') return writeOut('legacy\n');
+  const cwd = root instanceof Map && typeof root.get('cwd') === 'string' ? root.get('cwd') : '';
+  const t = commitTargets(cmd.replaceAll('\0', ''), cwd || process.cwd(), process.env.HOME ?? '');
+  writeOut(t.length ? `commit\n${t.map((x) => `${x.skipCi ? 1 : 0}\t${x.branch || '-'}\t${x.dir}`).join('\n')}\n` : 'none\n');
+}
+
 function cmdSetEnv([file, key, varName]) {
   try {
     const d = parseJson(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file)));
@@ -456,6 +475,7 @@ function main(argv) {
     else if (cmd === 'quote') writeOut(`${pyDumps(readStdin())}\n`);
     else if (cmd === 'emit-block') cmdEmitBlock(rest);
     else if (cmd === 'guard') cmdGuard(rest);
+    else if (cmd === 'commit-scan') cmdCommitScan();
     else if (cmd === 'set-env') cmdSetEnv(rest);
     else process.exitCode = 2;
   } catch {
