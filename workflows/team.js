@@ -3,7 +3,7 @@ export const meta = {
   description: 'Coordinator-led team: builders in parallel worktrees, integrate, executable check, skeptic, judge, in rounds. Opt-in, token heavy.',
   phases: [{ title: 'Setup' }, { title: 'Plan' }, { title: 'Build' }, { title: 'Integrate' }, { title: 'Verify' }, { title: 'Judge' }, { title: 'Cleanup' }],
 }
-// Loop, barrier, stop rules, ownership checks and winner choice are code; agents do the work and relay output, which reaches other agents only as quoted JSON data. The user's checkout is never switched.
+// Loop, barrier, stop rules, ownership checks and winner choice are code; agents do the work and relay output, which reaches other agents only as quoted JSON data. The user's checkout is never switched. Object args are used as given (the task text is never parsed). A raw string may carry only TRAILING flags (--name value, quoted when it has spaces); a flag left inside the text is an error.
 const JUDGE_MODEL = 'claude-opus-5-5'
 const T = { dev: 'scaffolding:developer', git: 'scaffolding:gitops', rev: 'scaffolding:reviewer', crd: 'scaffolding:coordinator' }
 const HARD_ROUNDS = 8, MAX_B = 5, DEF_B = 3, DEF_R = 4   // rounds: default, hard cap; builders: default, cap
@@ -82,7 +82,6 @@ const JUDGE_S = obj({ progress: B_, done_claim: B_, summary: S_, assignments: { 
 const CLEAN_S = obj({ entries: { type: 'array', items: obj({ path: S_, removed: B_, reason: S_ }) }, worktrees_after: L_, fingerprint: S_ })
 const CKW_S = obj({ ok: B_, reason: S_, cksum: S_, inside: L_ })
 const A0 = typeof args === 'string' ? { task: args } : args || {}
-// Object args are used as given (the task text is never parsed). A raw string may carry only TRAILING flags (--name value, quoted when it has spaces); a flag left inside the text is an error.
 const TRAIL = /\s--(check|mode|workers|rounds|plugin-root)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']+))\s*$/
 const A = { ...A0 }
 let rawTask = String(A0.task || '')
@@ -110,7 +109,7 @@ const call = async (prompt, opts) => { nAgents++; try { return await agent(promp
 const probes = [], workTrees = [], problems = []   // worktree paths seen (probes, builders); why a check could not be proven
 let St = null, mode = 'solo', check = null, tip = null, prevM = null
 const W = new Map(), hist = [], notices = [], viol = new Map(), standing = new Map(), withdrawn = [], locs = [], protectedLog = []   // viol: out-of-scope (file, builder) pairs still in the team diff; locs: where every builder's work is
-let lastObj = [], lastCheckTail = '', best = null, lastTeamFiles = null, earlier = [], before = null, rawSetup = null, CK = null
+let igWhy = '', lastObj = [], lastCheckTail = '', best = null, lastTeamFiles = null, earlier = [], before = null, rawSetup = null, CK = null
 const madeBy = s => (s && (s.team_branch || s.team_path) ? { team_branch: clip(s.team_branch, 100), team_path: clip(s.team_path, 300) } : null)
 const depsOf = files => arr(files).some(f => /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(f))
 const bkey = o => (String(o.file) + '|' + String(o.claim).trim()).toLowerCase()
@@ -124,7 +123,7 @@ const DEPS = () => (PLUGIN ? ` Then give your worktree the checkout's dependenci
 const INSTALL = deps => (deps ? ` DEPENDENCIES CHANGED: package.json or a lockfile differs from the base commit. Before the check, in YOUR worktree, run the install matching the lockfile (pnpm-lock.yaml: pnpm install --frozen-lockfile; yarn.lock: yarn install --frozen-lockfile; bun.lock/bun.lockb: bun install; package-lock.json: npm ci; no lockfile: npm install). If it fails, report ok=false with its output.` : '')
 const MOVE = sha => `STEP 2, start point: git checkout --detach ${sha}; then git rev-parse HEAD must print exactly ${sha}. (A fresh worktree may start from another commit; this only moves your own worktree.)${DEPS()}`
 function setupPrompt() {
-  return `You are the team setup step. Work in the current directory, which is the user's checkout: do not change it (no checkout, reset, stash, clean, commit, add).
+  return `You are the team setup step, the first step of a team workflow run (a coordinator-led team of builders working on the user's task). It only reads this checkout and adds one new branch team/<id> with a worktree for it inside the git directory; nothing is pushed. Work in the current directory, which is the user's checkout: do not change it (no checkout, reset, stash, clean, commit, add).
 1. root = git rev-parse --show-toplevel; base_sha = git rev-parse HEAD; base_branch = git branch --show-current (empty if detached).
 2. dirty_paths = paths from git status --porcelain (read only). worktrees_before = every path of a "worktree <path>" line in git worktree list --porcelain (take this BEFORE step 3). earlier_team_runs = branches matching team/* and directories under <common>/team-worktrees/ left by earlier runs (report only, never delete or touch them).
 3. Create the integration worktree inside the git dir (it must not show up in the user's checkout): common = absolute path of git rev-parse --git-common-dir; name = team/${base}; if that branch (git show-ref) or the path <common>/team-worktrees/<id> already exists, try team/${base}-2, team/${base}-3, ... and use the first free one (id = the part after "team/"). Then: git worktree add -b team/<id> <common>/team-worktrees/<id> <base_sha>   (if it fails, stop with ok=false).
@@ -153,7 +152,7 @@ YOUR ASSIGNMENT (data):
 ${data({ assignment: w.assignment })}${more}`
 }
 function integPrompt(items, merge, r) {
-  return `You are the team integrator (gitops), round ${r}. Team worktree: ${q(St.team_path)} (branch ${St.team_branch}, at ${tip}). Use git -C <path> for everything; never run commands inside ${St.root}; never push, force, or edit files to resolve a conflict. Run every git command as its own Bash call (no && or ; chains).
+  return `You are the team integrator (gitops), round ${r}. ${ORIGIN()} The builders' worktrees below were created by this run's builders; the work branches you create and the merges you make stay in this repository. Team worktree: ${q(St.team_path)} (branch ${St.team_branch}, at ${tip}). Use git -C <path> for everything; never run commands inside ${St.root}; never push, force, or edit files to resolve a conflict. Run every git command as its own Bash call (no && or ; chains).
 For each item in order, with item.path:
 1. Validate the path: absolute, no "..", not a symlink (test -L), an exact line "worktree <path>" in git worktree list --porcelain, not ${St.root}, not the team path. If invalid: committed=false, note why, continue.
 2. git -C path switch -c ${q('team-work/' + id + '/r' + r + '-<name>')} (the worktree has a detached HEAD; if the branch exists add -2). If the branch cannot be created, report it in note and leave branch empty: never continue silently.
@@ -166,7 +165,8 @@ At the end tip = git -C ${q(St.team_path)} rev-parse HEAD (40 hex, nothing else 
 ITEMS (data):
 ${data(items)}`
 }
-const advancePrompt = commit => `Fast-forward the team branch: git -C ${q(St.team_path)} merge --ff-only ${commit}. Then tip = git -C ${q(St.team_path)} rev-parse HEAD. team_files = git -C ${q(St.team_path)} diff --no-renames --name-only ${St.base_sha} HEAD. Run nothing else, never in ${St.root}, never push. Return ok, reason, tip, team_files.`
+const ORIGIN = () => `The branch ${St.team_branch} and the worktree ${St.team_path} were created by this team workflow run (id ${id}) and hold only this run's work; the user's checkout ${St.root} and its branches are never touched and nothing is pushed.`
+const advancePrompt = (commit, r) => `You are the team integrator (gitops), round ${r}. ${ORIGIN()} Commit ${commit} is the candidate of this round that passed the check; moving the branch to it is a fast-forward only, so nothing is lost. Verify first: git -C ${q(St.team_path)} branch --show-current prints ${St.team_branch}, and git -C ${q(St.team_path)} merge-base --is-ancestor HEAD ${commit} succeeds (the current tip is an ancestor of the commit). Then run git -C ${q(St.team_path)} merge --ff-only ${commit}, tip = git -C ${q(St.team_path)} rev-parse HEAD, team_files = git -C ${q(St.team_path)} diff --no-renames --name-only ${St.base_sha} HEAD. Run nothing else, never in ${St.root}. Return ok, reason (empty if fine; if you did not do it, say why), tip, team_files.`
 // The check is written ONCE to a script file next to the team worktree; every run is `bash <file>` (bash syntax such as [[ ]] and &> works) and the proof line carries the file's cksum at run time.
 const CKF = () => q(St.team_path + '.check.sh')
 const runLine = n => `out=$(bash ${CKF()} 2>&1); rc=$?; printf '%s\\n' "$out" | tail -n 60; echo "TEAM-EXIT-${n}-$(cksum <${CKF()} | tr ' ' '-')-$rc"`
@@ -174,14 +174,14 @@ const RUNNOTE = (n, sha) => `Run this fixed command in the ROOT of your worktree
 ${runLine(n)}
 Return in command the line you ran, exit_code = the last number of the TEAM-EXIT line in its output (after TEAM-EXIT-${n}-<crc>-<size>-), tail = the last 60 lines of its output verbatim including that TEAM-EXIT line, passed/failed = test counts printed by the output (-1 if not printed), head = git rev-parse HEAD (must be ${sha}), worktree_path = pwd. ok=true when you ran the line and have its output, EVEN IF THE TESTS FAILED (a red suite is a normal result: report its exit code); ok=false only when you could not run the line at all. Never invent output: if you could not run it, ok=false and say why.`
 function ckPrompt() {
-  return `You are the team setup step (gitops). Write the check script and report its checksum. Do NOT run the script. Touch no other file. Run exactly this, copying the lines between the markers byte for byte:
+  return `You are the team setup step (gitops) of team run ${id}: it writes the check script this run will execute later. ${ORIGIN()} The file ${CKF()} lies next to the run's own team worktree inside the git directory (it is not part of the user's source); its content is the check ${userCheck ? 'the user gave' : 'the planner chose'} for this task, and the cleanup step removes the file at the end. Write the file and report its checksum. Do NOT run the script. Touch no other file. Run exactly this, copying the lines between the markers byte for byte:
 cat > ${CKF()} <<'TEAM_CHECK_EOF'
 ${check}
 TEAM_CHECK_EOF
 Then run: cksum < ${CKF()}
 Also, for every word of that check that starts with / (strip quotes), run realpath -m on it and compare with realpath ${q(St.root)}: inside = the words whose real path is that directory or below it (empty list if none). Return ok (true only if the file was written), cksum (the output of that cksum command: two numbers), inside, reason (empty if fine).`
 }
-const checkerPrompt = (sha, n, deps) => `You are the team checker (gitops). Run one fixed command and report the result honestly.\n${ISO(St.root)}\n${MOVE(sha)}${INSTALL(deps)}\nSTEP 3. ${RUNNOTE(n, sha)} Change no file.`
+const checkerPrompt = (sha, n, deps) => `You are the team checker (gitops) of team run ${id}. You work in a fresh isolated worktree of this run, check one commit of its team branch ${St.team_branch} by running one fixed command, and change no file; nothing leaves your worktree. Report the result honestly.\n${ISO(St.root)}\n${MOVE(sha)}${INSTALL(deps)}\nSTEP 3. ${RUNNOTE(n, sha)} Change no file.`
 function skepticPrompt(sha, n, prot, deps) {
   return `You are the team skeptic (reviewer, you cannot edit). Try to break the integrated result at commit ${sha} of this task. ${UNTRUSTED}
 ${ISO(St.root)}
@@ -201,7 +201,7 @@ ${data(objs())}`
 }
 const judgePrompt = (r, d) => `# Team round ${r}\n${UNTRUSTED}\n${data(d)}\nEvery objection with blocks=true was reproduced and stands against done: give a builder a concrete assignment that fixes it (one builder is enough for one fix, also in compete mode: assign it and stop the others; the next round starts from the team tip).`
 function cleanPrompt(entries, final) {
-  return `You are the team cleanup step (gitops). Root checkout: ${St.root} (never modify it). Final team tip: ${final}. Remove only what is safe, one entry at a time. For each entry (data below) verify first: path absolute, no "..", an exact "worktree <path>" line in git worktree list --porcelain, under ${St.root}/.scaffolding/worktrees/ or ${St.root}/.claude/worktrees/ (kind "team": exactly ${St.team_path}), not ${St.root}.
+  return `You are the team cleanup step (gitops) of team run ${id}. The worktrees and branches in the entries were created by this run; you only remove what is safe. Root checkout: ${St.root} (never modify it). Final team tip: ${final}. Remove only what is safe, one entry at a time. For each entry (data below) verify first: path absolute, no "..", an exact "worktree <path>" line in git worktree list --porcelain, under ${St.root}/.scaffolding/worktrees/ or ${St.root}/.claude/worktrees/ (kind "team": exactly ${St.team_path}), not ${St.root}.
 - kind "builder": remove ONLY IF git -C path status --porcelain -- . ${EXC} is empty (untracked new files count as work; the two excluded paths are the plugin's own) AND git -C path status --porcelain --ignored -- . ${EXC} shows no "!!" entry other than node_modules directories (at any depth), .scaffolding/ and .claude/worktrees/ (an ignored file a builder created is work: keep the worktree and list those files in the reason) AND git -C path merge-base --is-ancestor HEAD ${final} succeeds (its work is integrated). Then git worktree remove --force path and delete its local branches team-work/${id}/* that point at its HEAD.
 - kind "probe" (checker/skeptic, no work): remove if tracked files are unmodified and HEAD is contained in at least one branch (git branch --contains HEAD is not empty). Then git worktree remove --force path and git branch -D its worktree-wf_* branch.
 - kind "team": remove the worktree only if git status --porcelain is empty (the branch ${St.team_branch} stays, never delete it).
@@ -291,18 +291,17 @@ function applyJudge(j) {
   } else if (add) out.push('add rejected (invalid, duplicate, over the builder limit or overlapping ownership)')
   return out
 }
-let igWhy = ''
 // A team_files list that lacks a file hides evidence (a changed test, package.json). Missing = a file the merged work touched that is not in it and was not in the previous diff, or a file of the previous diff that no merged work touched this round (a revert is a touch).
 function lostFiles(list, touched) {
   const have = new Set(arr(list).map(String)), prev = arr(lastTeamFiles).map(String), t = touched.map(String)
   return [...t.filter(f => !have.has(f) && !prev.includes(f)), ...prev.filter(f => !have.has(f) && !t.includes(f))]
 }
 async function integrate(items, merge, r) {
-  for (let i = 0; i < 2; i++) {
-    const x = await call(integPrompt(items, merge, r), { agentType: T.git, schema: INTEG_S, phase: 'Integrate', label: `r${r}:integrate${i ? '-retry' : ''}` })
+  for (let i = 0, x = null; i < 2 && !(x && x.ok !== true); i++) {   // an explicit "I did not do this" (ok=false) is final; only a missing or unproven reply is asked again
+    x = await call(integPrompt(items, merge, r), { agentType: T.git, schema: INTEG_S, phase: 'Integrate', label: `r${r}:integrate${i ? '-retry' : ''}` })
     const names = arr(x && x.builders).map(b => b && b.name)
     const lost = lostFiles(x && x.team_files, arr(x && x.builders).filter(b => b && b.merged === true).flatMap(b => arr(b.files)))
-    igWhy = !x || x.ok !== true ? 'the integrator reported failure' : !sha40(x.tip) ? 'no valid tip' : !(names.length === items.length && new Set(names).size === names.length && items.every(i => names.includes(i.name))) ? 'the reply does not name exactly the expected builders' : lost.length ? `merged builders report files the team diff lacks (${lost.slice(0, 5).join(', ')})` : ''
+    igWhy = !x ? 'no reply from the integrator' : x.ok !== true ? `the integrator reported failure: ${clip(x.reason, 300) || 'no reason given'}` : !sha40(x.tip) ? 'no valid tip' : !(names.length === items.length && new Set(names).size === names.length && items.every(i => names.includes(i.name))) ? 'the reply does not name exactly the expected builders' : lost.length ? `merged builders report files the team diff lacks (${lost.slice(0, 5).join(', ')})` : ''
     if (!igWhy) return { ...x, tip: sha40(x.tip) }
   }
   return null
@@ -345,10 +344,10 @@ async function round(r) {
   if (!cands.length) return { ...out, stop: 'all_builders_failed' }
   const verifyOne = async c => {   // an unproven check is retried once with a fresh agent: one sloppy report must not throw away finished work
     let m = null, whys = []
-    for (let i = 0; i < (noCheck ? 0 : 2) && !(m && m.ok); i++) {
+    for (let i = 0, declined = false; i < (noCheck ? 0 : 2) && !(m && m.ok) && !declined; i++) {   // ok=false = the agent did not run it: final, no second agent
       const n = nonce('chk', r, (c.name || '') + i), p = await call(checkerPrompt(c.sha, n, c.deps), { agentType: T.git, isolation: 'worktree', schema: CHECK_S, phase: 'Verify', label: `r${r}:check${i ? '-retry' : ''}${c.name ? ':' + c.name : ''}` })
       if (p && safePath(p.worktree_path)) probes.push({ path: p.worktree_path, kind: 'probe' })
-      m = proof(p, n, c.sha); if (!m.ok) whys.push(m.why)
+      m = proof(p, n, c.sha); declined = !!p && p.ok === false; if (!m.ok) whys.push(m.why)
     }
     if (m && !m.ok) { m.why = whys.join(' | '); problems.push(`r${r} ${c.name || 'team'}: ${m.why}`) }
     return { ...c, n: nonce('chk', r, c.name || ''), m }
@@ -359,8 +358,9 @@ async function round(r) {
     out.candidates = all.map(c => ({ name: c.name, flagged_test_or_check_changes: c.flagged, ok: c.m.ok, exit: c.m.exit, passed: c.m.passed, failed: c.m.failed, why: c.m.why, lines: c.lines }))
     win = all.filter(c => c.m.ok).sort(cmpRank)[0]
     if (!win) return { ...out, stop: noCheck ? 'unverifiable' : 'check_failed_to_run', note: all.map(c => `${c.name}: ${c.m.why}`).join('; ') || 'no candidate could be checked' }
-    const adv = await call(advancePrompt(win.sha), { agentType: T.git, schema: ADV_S, phase: 'Integrate', label: `r${r}:advance` })
-    if (!adv || adv.ok !== true || sha40(adv.tip) !== win.sha) return { ...out, stop: 'integration_failed', note: 'could not advance the team branch to the winner' }
+    let adv = null
+    for (let i = 0; i < 2 && !adv; i++) adv = await call(advancePrompt(win.sha, r), { agentType: T.git, schema: ADV_S, phase: 'Integrate', label: `r${r}:advance${i ? '-retry' : ''}` })   // only "no reply" is asked again
+    if (!adv || adv.ok !== true || sha40(adv.tip) !== win.sha) return { ...out, stop: 'integration_failed', note: `could not advance the team branch to the winner ${win.name} (branch ${(locs.find(l => l.round === r && l.builder === win.name) || {}).branch || 'unknown'}, commit ${win.sha}); it is NOT merged: ` + (adv ? clip(adv.reason, 300) || 'no reason given' : 'no reply') }
     const gone = lostFiles(adv.team_files, out.builders.find(b => b.name === win.name).files)
     if (gone.length) return { ...out, stop: 'integration_failed', note: `the advance reply lacks files of the winner or of the earlier team diff (${gone.slice(0, 5).join(', ')})` }
     out.winner = win.name; chk = win.m; ig.tip = win.sha; ig.team_files = adv.team_files
@@ -405,11 +405,11 @@ function verdict(soft) {
 async function writeCheck() {
   CK = cksum(check + '\n')
   let why = ''
-  for (let i = 0; i < 2; i++) {
-    const x = await call(ckPrompt(), { agentType: T.git, schema: CKW_S, phase: 'Plan', label: 'check-file' + (i ? '-retry' : '') })
+  for (let i = 0, x = null; i < 2 && !(x && x.ok !== true); i++) {   // declined (ok=false): final; no reply or a wrong cksum: one more try
+    x = await call(ckPrompt(), { agentType: T.git, schema: CKW_S, phase: 'Plan', label: 'check-file' + (i ? '-retry' : '') })
     const got = x && String(x.cksum || '').trim().split(/\s+/).slice(0, 2).join(' ')
     if (x && x.ok === true && got === `${CK.crc} ${CK.size}`) return arr(x.inside).length ? `check_refused: the check names the user's checkout (${arr(x.inside).slice(0, 3).join(', ')} resolves into ${St.root}); put what you need into a script inside the repository and call it with a relative path` : ''
-    why = !x ? 'no reply' : x.ok !== true ? clip(x.reason, 200) || 'the agent could not write the file' : `cksum ${got} is not the expected ${CK.crc} ${CK.size}`
+    why = !x ? 'no reply' : x.ok !== true ? 'the agent did not write the file: ' + (clip(x.reason, 300) || 'no reason given') : `cksum ${got} is not the expected ${CK.crc} ${CK.size}`
   }
   return 'check_file_unverified: the check script could not be written intact (' + why + ')'
 }

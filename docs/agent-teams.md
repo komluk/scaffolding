@@ -16,7 +16,7 @@ constraints. None of them are optional.
 > [`/scaffolding:team`](../commands/team.md), which starts each builder in its own
 > worktree. It does not need this flag. Its check command is written once to a
 > script file, verified by checksum and run with `bash`; a check that reaches for
-> your checkout (for example `..`, `~` or its absolute path) is refused. An unproven checker run is retried once, and the
+> your checkout (for example `..`, `~` or its absolute path) is refused. An unproven checker run is retried once (not after an explicit `ok=false`), and the
 > reasons are listed in the result field `check_problems`. Status rules are in the
 > [README](../README.md#team-runs-scaffoldingteam).
 

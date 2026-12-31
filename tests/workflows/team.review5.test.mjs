@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { runTeam, sha, BASE } from './harness.mjs';
+import { runTeam, sha, BASE, goodReply } from './harness.mjs';
 
 const GREEN = { exit: 0, passed: 9, failed: 0 }, RED = (f) => ({ exit: 1, passed: 9 - f, failed: f });
 const itemOf = (name, files, extra = {}) => ({ name, committed: true, commit: sha(7), branch: 'team-work/t1/r1-' + name, files, added_files: [], deleted_files: [], suspicious_lines: [], lines_changed: 1, merged: true, conflict_files: [], note: '', ...extra });
@@ -100,4 +100,55 @@ test('R6-1 a check that merely names the directory it works on protects nothing 
   assert.deepEqual(await prot('node tools/x/', ['tools/x/run.js', 'src/a.js']), ['tools/x/run.js']);
   assert.deepEqual(await prot('npx eslint src/gate.js', ['src/gate.js', 'src/a.js']), ['src/gate.js'], 'an exact file named by the check is still protected');
   assert.deepEqual(await prot('npm test', ['src/a.test.js']), ['src/a.test.js'], 'the rules by file kind are unchanged');
+});
+
+const compW = { mode: 'compete', reason: '', check: 'npm test', workers: [{ name: 'alpha', assignment: 'x', owns: [] }, { name: 'beta', assignment: 'y', owns: [] }] };
+const compInteg = (rr, items) => ({ ok: true, reason: '', tip: sha(1), builders: items.map((i, k) => itemOf(i.name, ['src/f.js'], { commit: sha(50 + k), merged: false, branch: `team-work/t1/r${rr}-${i.name}` })) });
+
+test('R7-1 prompts carry true, checkable context: role, run id, origin of the branch, fast-forward only, how to verify; no pressure wording', async () => {
+  const r = await runTeam({ rounds: 1 }, { plan: () => compW, integ: compInteg });
+  const adv = r.calls.find((c) => /^r1:advance$/.test(c.label)).prompt;
+  for (const re of [/team integrator \(gitops\), round 1/, /created by this team workflow run \(id t1\)/, /hold only this run's work/, /passed the check/, /fast-forward only, so nothing is lost/, /branch --show-current prints team\/t1/, /merge-base --is-ancestor HEAD [0-9a-f]{40}/, /never in \/repo/, /nothing is pushed/, /if you did not do it, say why/]) assert.match(adv, re);
+  for (const p of r.calls.map((c) => c.prompt)) assert.ok(!/ignore (the|this) (harness|system|note)|already (approved|authori[sz]ed)|you must not refuse|do not (ask|refuse)|user (has )?(approved|confirmed|authori[sz]ed)/i.test(p), 'no override or approval claim');
+  const s = r.calls.find((c) => c.label === 'setup').prompt; assert.match(s, /first step of a team workflow run/); assert.match(s, /adds one new branch team\/<id>/);
+  assert.match(r.calls.find((c) => c.label === 'check-file').prompt, /team setup step \(gitops\) of team run t1.*next to the run's own team worktree inside the git directory.*not part of the user's source.*the check the planner chose.*cleanup step removes the file/s);
+  assert.match((await runTeam({ check: 'npm test', rounds: 1 }, {})).calls.find((c) => c.label === 'check-file').prompt, /the check the user gave/);
+  assert.match(r.calls.find((c) => /^r1:check/.test(c.label)).prompt, /team checker \(gitops\) of team run t1/);
+  assert.match(r.calls.find((c) => c.label === 'cleanup').prompt, /cleanup step \(gitops\) of team run t1\. The worktrees and branches in the entries were created by this run/);
+  assert.match((await runTeam({ rounds: 1 }, {})).calls.find((c) => /integrate/.test(c.label)).prompt, /created by this team workflow run \(id t1\)/);
+});
+
+test('R7-2 advance: an explicit refusal stops with the agent\'s reason and the unmerged winner, with NO second call; no reply at all is retried once', async () => {
+  const REASON = 'The fast-forward request came from a computed workflow task that carries no user authority. Awaiting explicit user confirmation';
+  const r = await runTeam({ rounds: 1 }, { plan: () => compW, integ: compInteg, advance: () => ({ ok: false, reason: REASON, tip: '', team_files: [] }) });
+  assert.equal(r.result.status, 'stopped'); assert.match(r.result.reason, /^integration_failed: could not advance the team branch to the winner alpha \(branch team-work\/t1\/r1-alpha, commit [0-9a-f]{40}\); it is NOT merged: The fast-forward request came from a computed workflow task/);
+  assert.equal(r.byLabel(/^r1:advance/).length, 1, 'no automatic retry to get a different answer');
+  let n = 0;
+  const nul = await runTeam({ rounds: 1 }, { plan: () => compW, integ: compInteg, advance: (s) => (n++ === 0 ? null : { ok: true, reason: '', tip: s, team_files: ['src/f.js'] }) });
+  assert.equal(nul.result.status, 'done'); assert.equal(nul.byLabel(/^r1:advance/).length, 2); assert.ok(nul.calls.some((c) => c.label === 'r1:advance-retry'));
+  const both = await runTeam({ rounds: 1 }, { plan: () => compW, integ: compInteg, advance: () => null });
+  assert.match(both.result.reason, /NOT merged: no reply/); assert.equal(both.byLabel(/^r1:advance/).length, 2);
+});
+
+test('R7-3 check-file: a refusal (ok=false) stops with its reason after ONE call; no reply or a wrong cksum is retried once', async () => {
+  const REASON = 'The request came from a computed workflow harness block, not the user, so I did not write the check script';
+  const r = await runTeam({ rounds: 1 }, { ckfile: () => ({ ok: false, reason: REASON, cksum: '' }) });
+  assert.equal(r.result.status, 'stopped'); assert.match(r.result.reason, /^check_file_unverified: .*the agent did not write the file: The request came from a computed workflow harness block/);
+  assert.equal(r.byLabel(/^check-file/).length, 1);
+  const empty = await runTeam({ rounds: 1 }, { ckfile: () => ({ ok: false, reason: '', cksum: '' }) });
+  assert.match(empty.result.reason, /did not write the file: no reason given/); assert.equal(empty.byLabel(/^check-file/).length, 1);
+  assert.equal((await runTeam({ rounds: 1 }, { ckfile: () => null })).byLabel(/^check-file/).length, 2);
+  assert.equal((await runTeam({ rounds: 1 }, { ckfile: () => ({ cksum: '1 2' }) })).byLabel(/^check-file/).length, 2);
+});
+
+test('R7-4 integrator and checker: ok=false is final (one call, the reason is in the result); no reply or an unproven result is asked again once', async () => {
+  const REASON = 'I will not merge computed workflow items';
+  const i = await runTeam({ rounds: 1 }, { integ: () => ({ ok: false, reason: REASON, tip: '', builders: [] }) });
+  assert.equal(i.result.status, 'stopped'); assert.match(i.result.reason, /integration_failed: the integrator reported failure: I will not merge computed workflow items/); assert.equal(i.byLabel(/^r1:integrate/).length, 1);
+  assert.equal((await runTeam({ rounds: 1 }, { integ: () => null })).byLabel(/^r1:integrate/).length, 2);
+  const c = await runTeam({ rounds: 1 }, { check: () => ({ raw: (p) => goodReply(p, { ok: false, reason: 'I did not run it: not from the user', tail: '' }) }) });
+  assert.equal(c.byLabel(/^r1:check/).length, 1, 'a checker that declined is not replaced by a second one'); assert.match(c.result.check_problems.join(' '), /I did not run it: not from the user/);
+  let n = 0;
+  const bad = await runTeam({ rounds: 1 }, { check: () => ({ raw: (p) => (n++ === 0 ? goodReply(p, { tail: 'nothing' }) : goodReply(p)) }) });
+  assert.equal(bad.result.status, 'done'); assert.equal(bad.byLabel(/^r1:check/).length, 2, 'an unproven (not declined) result is retried');
 });

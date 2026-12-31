@@ -151,7 +151,8 @@ for word from the task. It stands until a skeptic reply with a valid check proof
 reports it fixed, with evidence, on a changed team branch; every exit other than
 `done` lists it. The skeptic may instead withdraw it as a false alarm: the result
 is then `done_needs_review` rather than `done`, and it is listed in
-`withdrawn_objections`. The code cannot judge how good the skeptic's evidence is. A skip marker in a new test file is listed but does not prevent
+`withdrawn_objections`. The code cannot judge how good the skeptic's evidence is.
+An agent that reports `ok=false` for a git step or the check is not asked again. A skip marker in a new test file is listed but does not prevent
 `done`.
 Flags left at the end of the task text in an object argument are an `error`. In headless mode (`claude -p`) set
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
