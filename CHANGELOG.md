@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.44.0] - 2026-12-31
+
+**Behaviour change: the pre-commit validation hook now runs, and a failing validation blocks the commit.** Plus the opt-in `/scaffolding:team` command and `node_modules` in new worktrees.
+
+### Changed
+- **`hooks/pre-commit-validation.sh` never fired before this release**: its matcher was wrong, and it exited 1, which does not block (only exit 2 does). It now detects `git commit` in Bash tool calls, runs the project's validation in the repo the commit targets, and blocks the commit when validation fails. Commits that used to go through may now be refused.
+  - **Timeout blocks too**: all checks of one command share a 570 s limit. When it expires the check is stopped and the commit is refused.
+  - **Warns and allows** when validation could not start (exit 126/127, make's `Error 127`, npm's `no test specified` placeholder, pytest exit 5 for no tests collected), when no validation entrypoint is detected, and when `node` is not found.
+  - **Skips** branches `team/*` and `team-work/*`, commits where only `.github/` or `.gitea/` files are staged, and repos that opted out.
+  - **Commit directory**: `$PWD`, `${PWD}`, `$(pwd)` and `$(git rev-parse --show-toplevel)` are read as the current repository; other substitutions are not resolved.
+  - **Known limits** (the commit is allowed without validation) are listed in the header of `hooks/pre-commit-validation.sh`. The gate guards against forgetting to validate; it is not a security boundary.
+  - **Opt out per repo**: `git config scaffolding.precommitValidation false`
+
+### Added
+- `/scaffolding:team <task> [--check "<command>"] [--mode split|compete] [--workers N] [--rounds N]` (`commands/team.md`, `workflows/team.js`). The coordinator plans; builders work in parallel, each in its own worktree; the work is integrated; the check command is run; a skeptic (reviewer) tries to break the result; if it is not done, the coordinator judges and assigns the next round. **Opt-in and token heavy.**
+  - Modes: `split` (separate files per builder), `compete` (same problem, one result is picked), `solo` (one builder; chosen by the coordinator, or used when there is no check command).
+  - `--workers` defaults to 3 (max 5), `--rounds` to 4 (max 8). Without a check (none given, none determined), one builder and one round run.
+  - A `--check` that is empty, multi-line, cannot fail (`true`, `:`, `exit 0`, `echo ...`) or is over 4000 characters returns `error` before any agent starts; it is never replaced by another command.
+  - A check that ran and failed leads to the next round, until the round cap or a stop rule (no progress for two rounds, check cannot be executed, and others).
+  - Final status: `done`, `done_needs_review` (check passed, but a human must look: any change to an existing test or to check configuration, or a planner-chosen check that is neither quoted in backticks in the task, with a space, path or file extension in it, nor a plain standard command with a few safe options), `stopped` (with a reason) or `error`. `verified` is true only for `done`.
+  - A builder that changed files in the last round it took part in must be merged, also if an earlier round of its work was merged; otherwise the status is not `done` (`compete` merges only the winner).
+  - An objection blocks `done` when the skeptic reproduced it and it is critical or major, or when it breaks a requirement quoted word for word from the task (any severity). It stands across rounds until a skeptic reply with a valid check proof reports it re-tested and fixed, with evidence, on a changed team branch. The skeptic may instead withdraw it as a false alarm, with evidence; the result is then `done_needs_review` rather than `done`, and it is listed in `withdrawn_objections`. The code cannot judge how good that evidence is. Standing objections are listed in the reason of every exit other than `done`.
+  - Only real skip constructs count as skip markers. One in a new test file is listed but does not prevent `done`, and does not flag a `compete` candidate.
+  - Files named by the check are protected by path suffix. Directory contents are protected by this rule only when the directory is the argument of a shell or interpreter (`bash scripts/`). The general test and config file rules apply as well.
+  - The user's checkout is fingerprinted at start and end (HEAD, branch, `git status`, `git diff HEAD`). A difference or a missing fingerprint is reported on every exit (`user_checkout_changed`), and `done` becomes `done_needs_review`. It does not see content changes in untracked or ignored files, and does not cover `.scaffolding` or `.claude/worktrees`.
+  - The check is written once to a script file and verified by checksum, so an agent cannot shorten a long command unnoticed. It runs with `bash`. A check is refused if it contains a `..` segment (so `cd a && ... && cd ..` too), `~`, `$HOME`, `$OLDPWD`, `--git-dir`, `--git-common-dir`, `--show-toplevel`, a `cd`/`pushd`/`popd` that is not into a literal relative directory, or an absolute path that is in your checkout (also after `>`, `<`, `=` or attached to an option) or resolves into it through a symlink. An unproven checker run is retried once, and the reasons are listed per candidate in `check_problems`.
+  - Flags left at the end of the task text in an object argument are an `error`.
+  - The result is the branch `team/<id>`. The workflow does not switch your checkout or merge into your branch.
+  - Headless use (`claude -p`) needs `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, otherwise the background workflow is stopped mid-run.
+- New worktrees get a copy of the checkout's git-ignored `node_modules` directories (`scripts/copy-node-modules.sh`, used by `hooks/worktree-create.sh` and `/scaffolding:team`). A failed or skipped copy only warns. Opt out per repo: `git config scaffolding.copyNodeModules false`.
+
+### Fixed
+- `docs/agent-teams.md` said each agent-team teammate gets its own worktree. Nothing in the plugin implements that. Use `/scaffolding:team` for parallel writers.
+
 ## [2.43.0] - 2026-12-30
 
 Agent messages can now reach `mcp-builder` and `prompt-engineer`, and the coordinator prefers a single agent by default.

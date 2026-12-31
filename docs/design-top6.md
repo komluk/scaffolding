@@ -25,6 +25,8 @@ Relevant current state confirmed by reading the repo:
   full Protocol + Agents table + Decision Tree + Key Rules verbatim, and in heavy project repos.
 - `settings.json` enforces validate-before-commit **deterministically already** via
   `hooks/pre-commit-validation.sh` (PreToolUse `Bash(git commit:*)`, `exit 1` on failure).
+  *Correction (2.44.0): that registration never fired and `exit 1` does not block. The hook now uses
+  matcher `Bash` and `exit 2`.*
 - "Blocked subagents" and "file-size limits" are **prose-only** in `CLAUDE.md` — not harness-enforced.
 - The `Stop` hook currently runs **only** `hooks/notify.sh` (opt-in, `SCAFFOLDING_NOTIFY=1`).
 - All 13 agents are `model: inherit`. `ultrathink` exists only as **prose** "Extended Thinking
@@ -85,7 +87,7 @@ This is **additive formatting only** — no rule changes, no relocation. Lowest 
 
 | Current prose rule (`CLAUDE.md` Key Rules) | Already deterministic? | Action |
 |---|---|---|
-| 3. Validate before commit | **Yes** — `pre-commit-validation.sh` exits 1 | Keep hook as source of truth; downgrade the prose line to a one-line pointer ("enforced by pre-commit hook"). No behavior change. |
+| 3. Validate before commit | **Yes** — `pre-commit-validation.sh` exits 2 (since 2.44.0) | Keep hook as source of truth; downgrade the prose line to a one-line pointer ("enforced by pre-commit hook"). No behavior change. |
 | BLOCKED subagents (`general-purpose`, `explore`) | No — prose only | Add a **PreToolUse `Task` hook** (`hooks/block-subagent.sh`) that reads `tool_input.subagent_type` from stdin and `exit 2` (deny) when it matches a denylist. |
 | 1. Files < 500 lines / Edit < 200 lines | No — prose only | Add a **PostToolUse `Write` warn-only hook** (`hooks/file-size-warn.sh`) that emits a stderr advisory when a written file exceeds 500 lines. **Warn, never block** — generated files and legitimate large files must not be blocked. |
 
@@ -437,7 +439,7 @@ Current branch: !`git branch --show-current`
    enforces this — do not remove it.
 2. **gitops-only-commit.** Only `gitops` commits/merges/pushes; only `developer` writes source;
    only `tech-writer` writes README/CHANGELOG. No item may grant another agent these rights.
-3. **Hook exit-code semantics.** Existing blocking hooks (`pre-commit-validation.sh` exit 1,
+3. **Hook exit-code semantics.** Existing blocking hooks (`pre-commit-validation.sh` exit 2,
    `block-force-push.sh`, `block-env-write.sh`, `block-destructive-rm.sh`) keep their semantics.
    New hooks default to `exit 0` (advisory) unless the change is a documented deterministic gate.
 4. **Staleness-update runs LAST.** `file-staleness-update.sh` must remain the last PostToolUse

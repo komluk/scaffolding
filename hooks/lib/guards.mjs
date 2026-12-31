@@ -312,7 +312,7 @@ export function rmGuard(cmd, home, cwd) {
 }
 
 // ------------------------------------------------------------------ block-force-push
-const GIT_VAL = new Set(['-c', '-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env']);
+export const GIT_VAL = new Set(['-c', '-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env']);
 const PUSH_LVAL = new Set(['--repo', '--receive-pack', '--exec', '--push-option']);
 const PROTECTED_BRANCH = (r) => ['main', 'master'].includes(r.replace(/^refs\/heads\//, ''));
 // config that turns another command into a push, or rewrites what a push does

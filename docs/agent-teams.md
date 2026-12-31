@@ -9,6 +9,17 @@ invariants: **gitops-only-commit** and **worktree isolation**. This document
 defines the flag, the data-contract handoff, and the **mandatory** safety
 constraints. None of them are optional.
 
+> **Correction (2.44.0):** earlier versions of this document said each teammate
+> gets its own worktree. **Nothing in the plugin implements that.** The flag only
+> changes agent instructions; the constraints below are rules, not enforcement.
+> The supported way to run parallel writers is
+> [`/scaffolding:team`](../commands/team.md), which starts each builder in its own
+> worktree. It does not need this flag. Its check command is written once to a
+> script file, verified by checksum and run with `bash`; a check that reaches for
+> your checkout (for example `..`, `~` or its absolute path) is refused. An unproven checker run is retried once, and the
+> reasons are listed in the result field `check_problems`. Status rules are in the
+> [README](../README.md#team-runs-scaffoldingteam).
+
 ## Default vs team mode
 
 | | Default (flag unset) | Team mode (`...AGENT_TEAMS=1`) |
@@ -18,14 +29,15 @@ constraints. None of them are optional.
 | Commits/merges | gitops only, serialized | gitops only, serialized (unchanged) |
 
 When the flag is unset, behavior is exactly today's: developer/reviewer/gitops
-run sequentially. The flag only unlocks parallel *independent developer
-worktrees*; it never parallelizes committing.
+run sequentially. The flag only permits parallel *independent developers*; it
+never parallelizes committing.
 
 ## Mandatory constraints (non-negotiable)
 
-1. **Per-writer isolated worktree.** Each writer teammate runs in its OWN
-   worktree `.scaffolding/worktrees/{task_id[:12]}` with its OWN unique
-   `SCAFFOLDING_TASK_ID`. No two writers share a working tree or a
+1. **Per-writer isolated worktree (required, not provided).** Each writer
+   teammate must run in its OWN worktree with its OWN unique
+   `SCAFFOLDING_TASK_ID`; the plugin does not create these for agent-team
+   teammates. No two writers may share a working tree or a
    `/tmp/scaffolding-mtime-${TASK_ID}.json` staleness store. Shared trees would
    trip `file-staleness-check.sh` against each other (exit-2 storms) and produce
    unattributable interleaved changes.
@@ -101,13 +113,13 @@ To enable agent teams on your device or project:
 export CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1
 ```
 
-**Entry point:** Parallel writers are NOT reached directly via `/specs:run`. The `/specs:run` command executes IMPL issues sequentially (see `commands/specs/run.md` step 7e, "Limitations" section) and does not spawn background teammates or inject the Comms Protocol machinery. Real parallel writer teams are reached only by delegating the run to `scaffolding:coordinator` (which owns the runId, Comms Protocol, and worktree isolation machinery). The coordinator will then parallelize independent developer worktrees when this flag is enabled — but only when the architect's issue graph marks them as independent (non-overlapping files, no cross-dependencies). Sequential runs remain the default even with the flag on.
+**Entry point:** Parallel writers are NOT reached directly via `/specs:run`. The `/specs:run` command executes IMPL issues sequentially (see `commands/specs/run.md` step 7e, "Limitations" section) and does not spawn background teammates or inject the Comms Protocol machinery. Real parallel writer teams are reached only by delegating the run to `scaffolding:coordinator` (which owns the runId and Comms Protocol). The coordinator may then parallelize independent developers when this flag is enabled — but only when the architect's issue graph marks them as independent (non-overlapping files, no cross-dependencies). Sequential runs remain the default even with the flag on.
 
 ## Safety summary
 
 | Risk | Mitigation |
 |------|-----------|
-| Parallel writers corrupt a shared tree | Mandatory per-writer isolated worktree + unique `SCAFFOLDING_TASK_ID` |
+| Parallel writers corrupt a shared tree | Required (not enforced): per-writer worktree + unique `SCAFFOLDING_TASK_ID`; or use `/scaffolding:team` |
 | Two agents commit | gitops-only-commit; `disallowedTools` unchanged on all non-gitops agents |
 | Concurrent merges race main | gitops serializes merges (one in flight) |
 | Staleness store collision | Per-task `/tmp/scaffolding-mtime-${TASK_ID}.json`; unique IDs enforced |

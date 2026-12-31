@@ -59,6 +59,10 @@ fi
 mkdir -p "$(dirname "$WORKTREE_DIR")"
 git -C "$REPO_ROOT" worktree add --no-track -B "$BRANCH" "$WORKTREE_DIR" HEAD >&2
 
+# Dependencies: the worktree has no node_modules of its own, so `npm test` would fail in it. Copy the checkout's ignored
+# ones (never a symlink; a failure only warns, it never fails worktree creation).
+bash "$LIB/../../scripts/copy-node-modules.sh" "$REPO_ROOT" "$WORKTREE_DIR" >&2 || true
+
 # Specs written from inside the worktree must land on the shared conversations
 # dir, not be lost when the worktree is removed: point the worktree's
 # .scaffolding/conversations at the main checkout's resolved target.
