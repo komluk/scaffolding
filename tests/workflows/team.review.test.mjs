@@ -172,8 +172,8 @@ test('14b a builder the judge stops and assigns in the same round stays stopped'
   assert.equal(calls.filter((c) => c.label === 'r2:gamma').length, 0); assert.equal(calls.filter((c) => c.label === 'r2:alpha').length, 1);
 });
 
-// ---- T2 findings ----
-test('T2-1 a check the user gave is never replaced: unusable -> status error before any agent starts; up to 4000 characters are fine', async () => {
+// ---- protected-file findings ----
+test('1 a check the user gave is never replaced: unusable -> status error before any agent starts; up to 4000 characters are fine', async () => {
   const long = 'node scripts/verify.js ' + 'x'.repeat(1050);
   for (const [c, re] of [['x'.repeat(4001), /4001 characters.*limit is 4000/], ['', /empty/], ['a\nb', /more than one line/], ['true', /cannot fail/], [42, /not a string/]]) {
     const r = await runTeam({ check: c }, { plan: () => ({ ...PLAN, check: 'npm run validate' }) });
@@ -186,7 +186,7 @@ test('T2-1 a check the user gave is never replaced: unusable -> status error bef
   assert.equal(none.result.check, 'npm run validate', 'no check given: the planner may choose');
 });
 
-test('T2-2 a check that ran and was red is a result: the exit code decides, ok:false from the checker is ignored when the proof is valid', async () => {
+test('2 a check that ran and was red is a result: the exit code decides, ok:false from the checker is ignored when the proof is valid', async () => {
   const plan = { mode: 'compete', reason: '', check: 'npm test', workers: [{ name: 'alpha', assignment: 'x', owns: [] }, { name: 'beta', assignment: 'y', owns: [] }] };
   const integ = (rr, items) => ({ ok: true, reason: '', tip: sha(1), builders: items.map((i, k) => itemOf(i.name, ['src/f.js'], { commit: sha(50 + 10 * rr + k), merged: false })) });
   // every candidate red, checker says ok:false (tests failed): the round is red, the judge sees every candidate, round 2 starts
@@ -211,7 +211,7 @@ test('T2-2 a check that ran and was red is a result: the exit code decides, ok:f
   for (const l of ['r1:check', 'r1:skeptic']) assert.match(r.calls.find((c) => c.label === l || c.label.startsWith(l)).prompt, /ok=true when you ran the line .* EVEN IF THE TESTS FAILED/);
 });
 
-test('T2-3 commands/team.md forbids the caller to pick a winner, create a branch, switch the checkout or finish the work when status is not done', async () => {
+test('3 commands/team.md forbids the caller to pick a winner, create a branch, switch the checkout or finish the work when status is not done', async () => {
   const fs = await import('node:fs');
   const md = fs.readFileSync(new URL('../../commands/team.md', import.meta.url), 'utf8');
   assert.match(md, /status. is not .done./); assert.match(md, /Do NOT choose a winner, create a branch, switch the user's checkout, merge or finish the work yourself/);
@@ -220,7 +220,7 @@ test('T2-3 commands/team.md forbids the caller to pick a winner, create a branch
 
 test('planner check: the schema field carries the description; a prose check is a plan error and is retried with it', async () => {
   const { calls } = await runTeam({}, {});
-  const desc = 'Exact shell command line, executed verbatim with bash. Only the command, e.g. npm test. No English sentence, no backticks, no word like Run. Extra conditions go in reason.';
+  const desc = 'Exactly ONE line: a shell command, executed verbatim with bash (a multi-line command of the task is joined into one line, nothing else changed). Only the command, e.g. npm test. No English sentence, no backticks, no word like Run. Extra conditions go in reason.';
   assert.equal(calls.find((c) => /^plan/.test(c.label)).opts.schema.properties.check.description, desc);
   for (const prose of ['Run `npm run validate`. Lint and tests must pass', 'run npm test', 'Execute the tests', 'Make sure npm test passes', 'Confirm it works', 'CHECK THAT tests pass', 'cd app && `npm test`']) {
     const seen = [];
@@ -330,9 +330,10 @@ test('R2-D a planner check counts as standard only as a WHOLE command; a user ch
 
 test('R2-E a builder that changes nothing in a later round is fine when its earlier work is merged (solo too); never when nothing was merged at all', async () => {
   const integ = (rr, items) => ({ ok: true, tip: sha(1000 * rr), builders: items.map((i) => (rr === 1 ? itemOf(i.name, ['src/x.js']) : itemOf(i.name, [], { committed: false, merged: false }))) });
-  const r = await runTeam({ rounds: 2 }, { plan: () => solo, integ, teamFiles: () => ['src/x.js'], check: (n) => (n === 1 ? RED(1) : GREEN) });
-  assert.equal(r.result.status, 'done', r.result.reason);
-  const n = await runTeam({ rounds: 1 }, { plan: () => solo, integ: (rr, items) => ({ ok: true, tip: BASE, builders: items.map((i) => itemOf(i.name, [], { committed: false, merged: false })) }) });
+  const idle = (rr, n) => ({ status: 'done', worktree_path: `/w/${n}-${rr}`, summary: '', notes: '', changed_files: rr === 1 });   // the builder states that it changed nothing in round 2
+  const r = await runTeam({ rounds: 2 }, { plan: () => solo, integ, build: idle, teamFiles: () => ['src/x.js'], check: (n) => (n === 1 ? RED(1) : GREEN) });
+  assert.equal(r.result.status, 'done', r.result.reason); assert.equal(r.result.rounds, 2);
+  const n = await runTeam({ rounds: 1 }, { plan: () => solo, build: () => ({ status: 'done', worktree_path: '/w/s', summary: '', notes: '', changed_files: false }), integ: (rr, items) => ({ ok: true, tip: BASE, builders: items.map((i) => itemOf(i.name, [], { committed: false, merged: false })) }) });
   assert.notEqual(n.result.status, 'done');
 });
 

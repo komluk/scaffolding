@@ -4,11 +4,11 @@
 # Byte-level parity with the python originals is in tests/hooks/parity (copilot-merge.sh goldens).
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 REPO="$(cd "$HOOKS_DIR/.." && pwd)"
 CP="$REPO/copilot"
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
 mkdir -p "$HOME" "$T/bin"

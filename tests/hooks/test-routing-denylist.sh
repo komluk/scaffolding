@@ -2,10 +2,10 @@
 # Offline checks for tests/eval: denylist trips on planted infra names; the real golden set passes.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 EVAL="$(cd "$(dirname "${BASH_SOURCE[0]}")/../eval" && pwd)"
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 rc() { "$@" >/dev/null 2>&1; echo $?; }
 plant() { printf '{"prompt":"%s","expected_agent":"scaffolding:devops","expected_difficulty":null}\n' "$1" >"$T/p.jsonl"; }

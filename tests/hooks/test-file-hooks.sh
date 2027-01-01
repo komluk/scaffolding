@@ -2,10 +2,10 @@
 # file-size-warn, file-staleness-check/update, post-edit-format (PostToolUse / PreToolUse on Edit|Write).
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 command -v node >/dev/null 2>&1 || { bad "node is required"; finish; exit; }
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 TASK="test-file-hooks-$$"
 STORE="/tmp/scaffolding-mtime-$TASK.json"
 trap 'rm -rf "$T" "$STORE"' EXIT

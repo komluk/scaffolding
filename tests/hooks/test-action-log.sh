@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Episodic action log: metadata-only capture, redaction leak test (0/10), caps, hook gating.
 set +e
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HOOKS_DIR/lib/action-log.mjs"
 HOOK="$HOOKS_DIR/action-log.sh"
 AL() { node "$LIB" "$@"; }
 
 command -v node >/dev/null 2>&1 || { bad "node is required (>=22) for the action log"; finish; exit; }
-T=$(mktmp); trap 'rm -rf "$T"' EXIT
+T=$(mktmp) || exit 1; trap 'rm -rf "$T"' EXIT
 node "$HERE/action-log-fixtures.mjs" "$T/fx" || { echo "fixture generation failed"; exit 1; }
 SID=11111111-2222-3333-4444-555555555555
 CONV=22222222-3333-4444-5555-666666666666

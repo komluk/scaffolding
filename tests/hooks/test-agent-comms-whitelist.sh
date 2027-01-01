@@ -2,7 +2,7 @@
 # Guards the SendMessage recipient whitelist. skills/agent-comms/SKILL.md is the single source of truth; every
 # agents/*.md must be in it or in an explicit exclusion, each inline copy must list the same names, and the
 # documented two-stage match (exact, then ONE suffix strip) must give the documented PASS/FAIL results.
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 ROOT="$(cd "$HOOKS_DIR/.." && pwd)"
 SKILL="$ROOT/skills/agent-comms/SKILL.md"
 

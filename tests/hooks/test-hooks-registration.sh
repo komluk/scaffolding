@@ -4,7 +4,7 @@
 # (a plugin's settings.json is only read for `agent`/`subagentStatusLine`).
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 ROOT="$(cd "$HOOKS_DIR/.." && pwd)"
 PJ="$ROOT/.claude-plugin/plugin.json"
 SJ="$ROOT/settings.json"

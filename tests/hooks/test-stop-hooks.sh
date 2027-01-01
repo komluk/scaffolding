@@ -2,10 +2,10 @@
 # completion-nudge + memory-ingest (Stop hooks: loop guard, advisory vs block) and refresh-mcp-token.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 command -v node >/dev/null 2>&1 || { bad "node is required"; finish; exit; }
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 
 echo "# completion-nudge"

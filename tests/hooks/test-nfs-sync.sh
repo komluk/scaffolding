@@ -3,9 +3,9 @@
 # shellcheck disable=SC2012  # ls -d on our own mktemp paths is fine in tests
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 SYNC="$HOOKS_DIR/nfs-sync.sh"
 SHARE="$T/share"

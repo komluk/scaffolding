@@ -56,7 +56,7 @@
 - Prompt / guardrail / system-prompt / eval / LLM-judge -> prompt-engineer
 - MCP server build / tool schema / transport -> mcp-builder
 - Git / commit / merge / push -> gitops
-- After ANY worktree agent completes -> gitops (commit + merge + push)
+- After ANY worktree agent completes -> gitops (commit + merge + push). Exception: a `/scaffolding:team` run; its workflow already committed and integrated the work on `team/<id>`, so never merge or push it (or delegate that) unless the user explicitly asks
 - Multi-agent coordination -> coordinator
 - Default -> developer if scope is clear and small; analyst only when genuinely ambiguous
 - When delegating analysis, design or debugging (analyst, architect, debugger, optimizer, reviewer), tell the specialist to start from the project graph (`mcp__graphify__*`), then LSP, and use grep/Read only for exact lines

@@ -13,16 +13,16 @@ const solo = { mode: 'solo', reason: '', check: 'npm test', workers: [] };
 const comp = { mode: 'compete', reason: '', check: 'npm test', workers: [{ name: 'alpha', assignment: 'x', owns: [] }, { name: 'beta', assignment: 'y', owns: [] }] };
 const soloInteg = (files, extra = {}) => (rr, items) => ({ ok: true, tip: sha(1000 * rr), builders: items.map((i) => itemOf(i.name, files, extra)) });
 const MAJOR = { severity: 'major', file: 'src/r.ts', line: 9, claim: 'a task created after the read is missed', failing_input: 'insert, DELETE', reproduced: true, evidence: 'got 204', requirement: '' };
-const T4 = "cd app/backend-node && npm run typecheck && npm run lint && npm run db:check && npx vitest run --exclude 'tests/integration/{a,b}.test.ts' --exclude tests/x.test.ts && find src -name '*.ts' | xargs wc -l | awk '$2!=\"total\" && $1>500 {print \"TOO LONG:\", $2, $1; bad=1} END{exit bad}'";
+const CD_CHECK = "cd app/backend-node && npm run typecheck && npm run lint && npm run db:check && npx vitest run --exclude 'tests/integration/{a,b}.test.ts' --exclude tests/x.test.ts && find src -name '*.ts' | xargs wc -l | awk '$2!=\"total\" && $1>500 {print \"TOO LONG:\", $2, $1; bad=1} END{exit bad}'";
 
-test('A1 a check that reaches the user checkout by .., ~, $HOME, $OLDPWD or git is refused for user and planner; $2 in awk and the T4 check stay legal', async () => {
+test('A1 a check that reaches the user checkout by .., ~, $HOME, $OLDPWD or git is refused for user and planner; $2 in awk and the CD_CHECK check stay legal', async () => {
   for (const c of ['cd ../../.. && sh t.sh', 'cd ~/proj && make test', 'cd $HOME/proj && make test', 'cd ${HOME}/proj && make test', 'cd "$OLDPWD" && make', 'make -C ../x test', 'cd "$(git rev-parse --git-common-dir)/.." && make', 'git --git-dir=.git log && npm test']) {
     const u = await runTeam({ check: c, rounds: 1 }, {});
     assert.equal(u.result.status, 'error', c); assert.match(u.result.reason, /script inside the repository/, c);
     const p = await runTeam({ rounds: 1 }, { plan: () => ({ ...solo, check: c }) });
     assert.match(p.result.reason, /^plan_invalid: check: /, c);
   }
-  for (const c of [T4, "awk '$2>3 {print $1}' x.txt && npm test", 'npm test -- --grep "a..b"', 'ls src/a..b && npm test']) assert.equal((await runTeam({ check: c, rounds: 1 }, {})).result.status, 'done', c);
+  for (const c of [CD_CHECK, "awk '$2>3 {print $1}' x.txt && npm test", 'npm test -- --grep "a..b"', 'ls src/a..b && npm test']) assert.equal((await runTeam({ check: c, rounds: 1 }, {})).result.status, 'done', c);
 });
 
 test('A2 an absolute path that only RESOLVES into the checkout (symlink) is refused by the check-file step (real shell: realpath -m)', async () => {

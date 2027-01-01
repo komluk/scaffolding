@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.45.0] - 2027-01-01
+
+`/scaffolding:team` runs can finish where 2.44.0 stopped them or asked for a human review.
+
+### Changed
+- In `split` mode, an out-of-scope change (a builder edited a file it does not own) no longer makes a finished run `stopped`. The coordinator can grant the file to the builder (concrete, normalised file paths only, not overlapping another active builder's files). If it stays unresolved while the check is green and no blocking objection stands, the run ends `done_needs_review` and names the file, also when the coordinator cannot be asked or every builder of the next round fails.
+- A file granted after such a change needs a `legitimate` verdict with evidence from the skeptic before the run can be `done`. These grants are listed in `granted_out_of_scope`.
+- A planner check over several lines or too long was dropped without a trace, and the run continued with one builder and no verification. Now the planner is asked once more for the same command on one line; if it is still unusable the run stops with `plan_invalid`, naming the refused check and the reason (also in `check_problems`). Separate command lines are joined with `&&`, continuation lines (a trailing backslash) without anything added. When the one-line check differs from the original in a way that is not provably the same command, the run ends `done_needs_review` and quotes both. An empty check, or one that cannot fail (such as `true`), still gives an unverified run with one builder; its reason now names a refused check.
+- The skeptic sees every builder's current ownership and every grant with the judge's reason and round. The reason is the judge's claim, not evidence, and the task takes precedence. Editing a granted file is not an ownership breach by itself; the skeptic may still object if the grant contradicts the task or the change is wrong. Every grant is listed in `grants` (builder, files, reason, round); `granted_out_of_scope` lists only out-of-scope files that were then granted.
+- The skeptic is asked for a verdict on every changed protected file (existing tests, check configuration); verdicts are listed in `protected_file_verdicts`. A current `legitimate` verdict with evidence on each allows `done`; before, any such change meant `done_needs_review`. A missing verdict keeps `done_needs_review`; `weakens` is a blocking objection.
+- In `split` mode, when a next-round assignment names paths outside the builder's ownership, the coordinator is asked once more before the builders start. Paths are picked from the text, so this is a heuristic.
+- Ownership patterns are compared segment by segment, so separate patterns such as `src/user*.ts` and `src/order*.ts` are accepted. Dotfiles and known extensionless names such as `Makefile` count as files; a directory with a dot in its name still contains the files beneath it.
+- `--rounds` still defaults to 4, but the default limit now grows one round at a time, up to 8, while the check result improves or a blocking objection is cleared. An explicit `--rounds` is a hard limit.
+- A builder that ran and ended partial or failed, with no conflict and no unintegrated work, no longer stops the run when the coordinator states, with a reason, that another builder, which merged work in a later round, finished it. Accepted statements are listed in `completed_statements` and give `done_needs_review`, never `done`.
+- While no objection is on record, the skeptic is asked to review every changed file and report all findings at once.
+- When a builder reported `done` or `partial` but the integrator saw no changes, or left files in the worktree, a fresh integrator checks those builders once more. Both replies are combined, so the recheck cannot hide a change found the first time. The integrator is told to decide on printed output, not on silent exit codes. A recheck that merged a different commit or hit a conflict counts all its files as not merged; an unchanged tip is accepted when the work is reported as already merged.
+- Work that still could not be merged, also from a builder that had merged something earlier, is reported to the coordinator as `unintegrated_work` and its worktree is kept. The builder may read that one worktree to finish its work; the mark is cleared once its work is merged. New directories, renames and quoted paths in the left-behind list are recognised, so the mark clears once those files are merged.
+- Prompts and output schemas moved to `workflows/team-prompts.js`, an internal child workflow of `team`; it is not run directly.
+- `/scaffolding:team` instructions: the calling session does not merge or push the team branch on its own, whatever the status, unless the user asked for it.
+- Long-lived coordinator (instructions only, not enforced by code): an unresolved out-of-scope change is accepted after the skeptic's review, reassigned or reverted, otherwise reported as needing a human look; 4 rounds by default, at most 6 while there is progress.
+- A `compete` winner that left finished work in its worktree, outside its winning commit, ends `done_needs_review`.
+- Uncommitted changes in a builder worktree at cleanup turn `done` into `done_needs_review`; the worktrees are listed in `dirty_builder_worktrees`. Ignored files and files a later merge brought in do not count; in `compete` only integrated builders count, so a losing builder does not change the result.
+
 ## [2.44.0] - 2026-12-31
 
 **Behaviour change: the pre-commit validation hook now runs, and a failing validation blocks the commit.** Plus the opt-in `/scaffolding:team` command and `node_modules` in new worktrees.
