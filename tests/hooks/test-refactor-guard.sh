@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # refactor-guard: DENY (default) / warn / off on rename/delete of an exported symbol without prior
 # LSP findReferences / graphify evidence in the transcript; fast; env overrides work.
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 ROOT="$(cd "$HOOKS_DIR/.." && pwd)"
 HOOK="$HOOKS_DIR/refactor-guard.sh"
-T=$(mktmp); trap 'rm -rf "$T"' EXIT
+T=$(mktmp) || exit 1; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/src"
 printf 'export function foo() {}\nexport const bar = 1;\n' > "$T/src/a.ts"
 printf 'def keep():\n    pass\n' > "$T/src/m.py"
@@ -156,5 +156,5 @@ for m in "Edit|Write|MultiEdit" "Bash"; do
     check "PreToolUse[$m] -> refactor-guard.sh" test "$(jq --arg m "$m" '[.hooks.PreToolUse[]|select(.matcher==$m)|.hooks[].command|select(endswith("/hooks/refactor-guard.sh"))]|length' "$PJ")" = 1
 done
 check "refactor-guard.sh is executable" test -x "$HOOK"
-check "plugin version is 2.44.0" test "$(jq -r .version "$PJ")" = 2.44.0
+check "plugin version is 2.45.0" test "$(jq -r .version "$PJ")" = 2.45.0
 finish

@@ -2,11 +2,11 @@
 # pre-commit-validation: skips when only .github/.gitea files are staged; otherwise still validates.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 HOOK="$HOOKS_DIR/pre-commit-validation.sh"
 SKIP_MSG="[skip] only .github/.gitea changes staged -- skipping validation"
 [ "${1:-}" = --inner ] && INNER=1 || INNER=0
-T=$(mktmp); trap 'rm -rf "$T"' EXIT
+T=$(mktmp) || exit 1; trap 'rm -rf "$T"' EXIT
 
 git -C "$T" init -q
 git -C "$T" config user.email t@t
@@ -97,7 +97,7 @@ for c in 'git log --grep commit' 'echo "git commit"' 'git commit-tree abc' 'git 
 done
 hook 'cd /nonexistent-dir-x && git commit -m x'; check "commit target missing -> skip with a note, exit 0" bash -c "test $rc -eq 0"
 echo "# the repo a commit targets, not the hook cwd"
-T2=$(mktmp); git -C "$T2" init -q; printf '#!/bin/sh\nexit 0\n' > "$T2/gradlew"; chmod +x "$T2/gradlew"; echo a > "$T2/a"; git -C "$T2" add -A
+T2=$(mktmp) || exit 1; git -C "$T2" init -q; printf '#!/bin/sh\nexit 0\n' > "$T2/gradlew"; chmod +x "$T2/gradlew"; echo a > "$T2/a"; git -C "$T2" add -A
 hook "git -C $T2 commit -m x" "$T"; check "git -C <passing repo> from a failing cwd -> exit 0" test "$rc" -eq 0
 hook "cd $T2 && git commit -m x" "$T"; check "cd <passing repo> && commit from a failing cwd -> exit 0" test "$rc" -eq 0
 hook "git commit -m x" "$T2"; check "payload cwd decides when there is no cd/-C" test "$rc" -eq 0
@@ -130,7 +130,7 @@ done
 printf '#!/bin/sh\necho boom\nexit 1\n' > "$T/gradlew"
 hook 'git commit -m x'; check "a failing suite still blocks (exit 2)" test "$rc" -eq 2
 check "the block message names the opt-out" contains "$out" "$OPT"
-T3=$(mktmp); git -C "$T3" init -q; echo a > "$T3/a"; git -C "$T3" add -A
+T3=$(mktmp) || exit 1; git -C "$T3" init -q; echo a > "$T3/a"; git -C "$T3" add -A
 printf 'test:\n\tno-such-tool-xyz --run\n' > "$T3/Makefile"; git -C "$T3" add -A
 hook "git commit -m x" "$T3"; check "make 'Error 127' (missing tool) -> allowed with a warning" bash -c "test $rc -eq 0 && printf '%s' '$out' | grep -q 'could not run'"
 printf 'test:\n\tsh -c "exit 1"\n' > "$T3/Makefile"; git -C "$T3" add -A
@@ -205,7 +205,7 @@ fix: don't (do \"it\")
 EOF
 )\"" "$T"; check "N: a real commit with a heredoc message is still validated (exit 2)" test "$rc" -eq 2
 for c in "grep -rn 'git commit' ." 'rg "(git commit)" src' "echo '(git commit -m x)'"; do hook "$c" "$T"; check "N: quoted text is not a commit: $c" test "$rc" -eq 0; done
-T4=$(mktmp); git -C "$T4" init -q; echo a > "$T4/a"
+T4=$(mktmp) || exit 1; git -C "$T4" init -q; echo a > "$T4/a"
 echo '{"scripts":{"build":"true"},"devDependencies":{"test":"^3"}}' > "$T4/package.json"; git -C "$T4" add -A
 hook "git commit -m x" "$T4"; check "N: a 'test' that is only a dependency name is not a script -> exit 0" test "$rc" -eq 0
 check "N: ... and no validation failure is reported" bash -c "! printf '%s' \"\$1\" | grep -qF 'validation failed'" _ "$out"
@@ -236,7 +236,10 @@ check "stdin without a command -> validates cwd" test "$rc" -eq 2
 reset
 echo "# fail closed on time: a slow check is refused (exit 2), killed with its children, never passed"
 slow() { SCAFFOLDING_PCV_TIMEOUT="$1" bash -c 'cd / && printf "%s" "$1" | bash "$2"' _ '{"tool_name":"Bash","tool_input":{"command":"git commit -m x"},"cwd":"'"$T"'"}' "$HOOK" 2>&1; }
-printf '#!/bin/sh\nsleep 30 &\nsleep 31\n' > "$T/gradlew"
+# The slow checks record the PIDs of their own sleeps; "survives" looks only at those PIDs (an unrelated sleep 30 on the machine must not matter).
+PIDS="$T.pids"; : > "$PIDS"; trap 'rm -rf "$T" "$PIDS"' EXIT
+alive() { local p; while read -r p; do case "$(ps -o stat=,comm= -p "$p" 2>/dev/null)" in Z*) ;; *sleep) echo "$p" ;; esac; done < "$PIDS"; }
+printf '#!/bin/sh\nsleep 30 &\necho $! >> %s\nsleep 31 &\necho $! >> %s\nwait\n' "$PIDS" "$PIDS" > "$T/gradlew"
 echo x >> "$T/README.md"; git -C "$T" add README.md
 s=$(date +%s%N); out=$(slow 2); rc=$?; e=$(date +%s%N); el=$(( (e - s) / 1000000 ))
 check "slow check -> exit 2" test "$rc" -eq 2
@@ -245,7 +248,8 @@ check "message: did not finish in time" contains "$out" "did not finish within 2
 check "message: NOT passed" contains "$out" "was NOT passed"
 check "message names the per-repo opt-out" contains "$out" "git config scaffolding.precommitValidation false"
 sleep 1
-check "no child process survives (the check's sleep 30 / sleep 31)" bash -c "! pgrep -f '^sleep 3[01]\$' >/dev/null"
+check "the check recorded its sleeps (30 and 31)" test "$(wc -l < "$PIDS")" -eq 2
+check "no child process survives (the check's sleep 30 / sleep 31)" test -z "$(alive)"
 printf '#!/bin/sh\nexit 0\n' > "$T/gradlew"
 for v in 99999 571 abc 0 ""; do
     out=$(slow "$v"); check "override '$v' cannot raise the limit above 570 s" contains "$out" "time limit 570 s in total"
@@ -262,10 +266,10 @@ printf '#!/bin/sh\nsleep 2\nexit 0\n' > "$T/gradlew"; printf '#!/bin/sh\nsleep 2
 out=$(SCAFFOLDING_PCV_TIMEOUT=3 bash -c 'cd / && printf "%s" "$1" | bash "$2"' _ '{"tool_name":"Bash","tool_input":{"command":"git -C '"$T2"' commit -m a; git commit -m b"},"cwd":"'"$T"'"}' "$HOOK" 2>&1); rc=$?
 check "two 2 s checks under a 3 s total limit -> the second is stopped, exit 2" bash -c "test $rc -eq 2 && printf '%s' '$out' | grep -q 'did not finish within 3 s'"
 echo "# direct run without stdin JSON is bounded too"
-printf '#!/bin/sh\nsleep 30\n' > "$T/gradlew"
+: > "$PIDS"; printf '#!/bin/sh\nsleep 30 &\necho $! >> %s\nwait\n' "$PIDS" > "$T/gradlew"
 out=$(cd "$T" && SCAFFOLDING_PCV_TIMEOUT=1 bash "$HOOK" </dev/null 2>&1); rc=$?
 check "no-stdin run with a slow check -> exit 2 and the not-passed message" bash -c "test $rc -eq 2 && printf '%s' '$out' | grep -q 'was NOT passed'"
-sleep 1; check "no child left after the direct run either" bash -c "! pgrep -f '^sleep 30\$' >/dev/null"
+sleep 1; check "no child left after the direct run either" test -z "$(alive)"
 reset
 echo "# plain non-commit Bash calls stay cheap"
 j='{"tool_name":"Bash","tool_input":{"command":"ls -la"},"cwd":"/tmp"}'
@@ -275,7 +279,7 @@ check "10 non-commit calls under 1 s (no node started)" test $(( (e - s) / 10000
 [ "$INNER" = 1 ] && { finish; exit; }
 echo "# isolation: git env exported by an outer git (hook, rebase --exec) must not leak into the sandbox"
 # A throwaway outer repo stands in for the caller's checkout; lib.sh unsets the GIT_* location variables.
-O=$(mktmp); git -C "$O" init -q; echo keep >"$O/keep.txt"; git -C "$O" add keep.txt
+O=$(mktmp) || exit 1; git -C "$O" init -q; echo keep >"$O/keep.txt"; git -C "$O" add keep.txt
 out=$(GIT_DIR="$O/.git" GIT_WORK_TREE="$O" GIT_INDEX_FILE="$O/.git/index" bash "$0" --inner 2>&1)
 check "suite passes with an outer GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE" contains "$out" "failed=0"
 check "outer repo index untouched" test "$(git -C "$O" diff --cached --name-only)" = keep.txt

@@ -2,9 +2,9 @@
 # Tests for hooks/auto-init-check.sh (SessionStart init advisory). Runs in temp dirs.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 HOOK="$HOOKS_DIR/auto-init-check.sh"
 

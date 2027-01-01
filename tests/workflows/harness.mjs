@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 export const SRC = fs.readFileSync(process.env.TEAM_JS || fileURLToPath(new URL('../../workflows/team.js', import.meta.url)), 'utf8');   // TEAM_JS: run the tests against another copy (mutations, old code)
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+// The internal child workflow, run for real (its file, not a stub). PROMPTS_JS runs the tests against another copy; a scenario's `prompts` hook can break or replace it.
+const PSRC = fs.readFileSync(process.env.PROMPTS_JS || fileURLToPath(new URL('../../workflows/team-prompts.js', import.meta.url)), 'utf8');
+const runPrompts = (a) => new AsyncFunction('agent', 'phase', 'log', 'args', 'budget', PSRC.slice(PSRC.indexOf('\n}\n') + 3))(() => { throw new Error('the prompts workflow must never call agent()'); }, () => {}, () => {}, a, { total: null, spent: () => 0 });
 // a valid checker reply for a check prompt (right head, the exact generated line, a matching proof line); override fields to break one thing
 export const goodReply = (prompt, over = {}) => { const n = prompt.match(/TEAM-EXIT-([0-9a-f]{8})-\$\(cksum/)[1], ck = realCksum(written.content), head = prompt.match(/\(must be ([0-9a-f]{40})\)/)[1]; return { ok: true, reason: '', head, worktree_path: '/repo/.scaffolding/worktrees/c', command: prompt.match(/^(out=\$\((?:sh|bash) .*)$/m)[1], exit_code: 0, tail: `fine\nTEAM-EXIT-${n}-${ck.crc}-${ck.size}-0`, passed: 9, failed: 0, ...over }; };
 // the real POSIX cksum of a string (the binary, not the script's own implementation)
@@ -32,7 +35,7 @@ export const PLAN = {
 const DEFAULTS = {
   setup: (p) => { const id = (p.match(/name = team\/([A-Za-z0-9._-]+);/) || [, 't1'])[1]; return { ok: true, reason: '', root: '/repo', base_sha: BASE, base_branch: 'main', team_branch: 'team/' + id, team_path: '/repo/.git/team-worktrees/' + id, dirty_paths: [], worktrees_before: ['/repo'], earlier_team_runs: [] }; },
   plan: () => PLAN,
-  build: (r, name) => ({ status: 'done', worktree_path: `/repo/.scaffolding/worktrees/wt-${name}-${r}`, summary: `SUMMARY-${name}-r${r}`, notes: `NOTES-${name}-r${r}` }),
+  build: (r, name) => ({ status: 'done', worktree_path: `/repo/.scaffolding/worktrees/wt-${name}-${r}`, summary: `SUMMARY-${name}-r${r}`, notes: `NOTES-${name}-r${r}`, changed_files: true }),
   integ: (r, items) => ({ ok: true, reason: '', tip: sha(1000 * r), builders: items.map((i, k) => ({ name: i.name, committed: true, commit: sha(100 * r + k + 1), branch: `team-work/t1/r${r}-${i.name}`, files: [`src/${i.name[0]}.js`], added_files: [], deleted_files: [], suspicious_lines: [], lines_changed: 10, merged: i.merge, conflict_files: [], note: '' })) }),
   check: () => ({ exit: 0, passed: 9, failed: 0 }),          // (r, sha, name) -> {exit, passed, failed} | null | custom raw
   skeptic: () => ({ objections: [] }),                       // (r, sha) -> {exit?, objections, raw?}
@@ -43,7 +46,7 @@ const DEFAULTS = {
 // args: an object (merged over {task:'T', id:'t1'}) or {raw: '<one string>'} to pass the command line as a single string
 export async function runTeam(args, scenario = {}) {
   const S = { ...DEFAULTS, ...scenario };
-  const calls = [], tail = [], acc = new Set(); let lastInteg = null, setupFp = null;
+  const calls = [], tail = [], acc = new Set(), promptsCalls = []; let lastInteg = null, setupFp = null;
   const meta = SRC.match(/^export const meta = (\{[\s\S]*?\n\})\n/);
   const body = SRC.slice(meta[0].length);
   const cmdLine = (p) => (p.match(/^(out=\$\((?:sh|bash) .*)$/m) || [, ''])[1];
@@ -84,16 +87,17 @@ export async function runTeam(args, scenario = {}) {
     }
     if ((m = label.match(/^r(\d+):skeptic/))) {
       const r = +m[1], head = (prompt.match(/\(must be ([0-9a-f]{40})\)/) || prompt.match(/commit ([0-9a-f]{40})/))[1];
-      const res = S.skeptic(r, head), q = /TEAM-EXIT/.test(prompt) ? checkLine(prompt, label, r, 0) : null;
+      const res = S.skeptic(r, head, prompt), q = /TEAM-EXIT/.test(prompt) ? checkLine(prompt, label, r, 0) : null;
       if (!res) return null; c.sha = head;
       const exit = res.exit ?? (S.check(r, head).exit ?? 0);
-      return { ok: res.ok ?? true, reason: '', head, worktree_path: `/repo/.scaffolding/worktrees/skp-r${r}`, command: res.command ?? cmdLine(prompt), exit_code: exit, tail: q ? `x\n${res.badLine || checkLine(prompt, label, r, exit).line}` : '', passed: 9, failed: 0, objections: res.objections, resolved: res.resolvedFn ? standingList(prompt).map(res.resolvedFn) : typeof res.resolved === 'function' ? standingList(prompt).filter(res.resolved).map((o) => toRes(o, res.evidence)) : res.resolved === 'all' ? standingList(prompt).map((o) => toRes(o)) : arr(res.resolved) };
+      return { ok: res.ok ?? true, reason: '', head, worktree_path: `/repo/.scaffolding/worktrees/skp-r${r}`, command: res.command ?? cmdLine(prompt), exit_code: exit, tail: q ? `x\n${res.badLine || checkLine(prompt, label, r, exit).line}` : '', passed: 9, failed: 0, objections: res.objections, verdicts: res.verdicts ?? [], resolved: res.resolvedFn ? standingList(prompt).map(res.resolvedFn) : typeof res.resolved === 'function' ? standingList(prompt).filter(res.resolved).map((o) => toRes(o, res.evidence)) : res.resolved === 'all' ? standingList(prompt).map((o) => toRes(o)) : arr(res.resolved) };
     }
     if ((m = label.match(/^r(\d+):(.+)$/)) && opts.agentType === 'scaffolding:developer') return S.build(+m[1], m[2], prompt);
     throw new Error('unexpected agent call ' + label);
   };
   const parallel = async (fs_) => Promise.all(fs_.map(async (f) => { try { return await f(); } catch { return null; } }));
-  const fn = new AsyncFunction('agent', 'parallel', 'phase', 'log', 'args', 'budget', body);
-  const result = await fn(agent, parallel, () => {}, () => {}, args && args.raw !== undefined ? args.raw : { task: 'T', id: 't1', ...args }, { total: null, spent: () => 0 });
-  return { result, calls, byLabel: (re) => calls.filter((c) => re.test(c.label)), tail };
+  const workflow = async (name, a) => { if (name !== 'scaffolding:team-prompts') throw new Error('unknown workflow ' + name); promptsCalls.push(a.step); return S.prompts ? S.prompts(a, () => runPrompts(a), promptsCalls.length) : runPrompts(a); };
+  const fn = new AsyncFunction('agent', 'parallel', 'phase', 'log', 'args', 'budget', 'workflow', body);
+  const result = await fn(agent, parallel, () => {}, () => {}, args && args.raw !== undefined ? args.raw : { task: 'T', id: 't1', ...args }, { total: null, spent: () => 0 }, workflow);
+  return { result, promptsCalls, calls, byLabel: (re) => calls.filter((c) => re.test(c.label)), tail };
 }

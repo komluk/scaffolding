@@ -2,11 +2,11 @@
 # hooks/lib/hook-io.mjs: the JSON helper the ported hooks call (get / quote / emit-block / guard / set-env).
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 command -v node >/dev/null 2>&1 || { bad "node is required"; finish; exit; }
 IO="$HOOKS_DIR/lib/hook-io.mjs"
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 io() { node "$IO" "$@"; }
 

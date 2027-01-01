@@ -2,9 +2,9 @@
 # memory-recall.sh: opt-in, fail-silent, injects at most 5 escaped hits.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 SRV_PID=""
 trap '[ -n "$SRV_PID" ] && kill "$SRV_PID" 2>/dev/null; rm -rf "$T"' EXIT
 HOOK="$HOOKS_DIR/memory-recall.sh"

@@ -3,7 +3,7 @@
 # Edit/Write by itself (no hook needed) as long as an lspServers entry is connected and
 # does not set `diagnostics: false`. The four code-facing agents must also carry the
 # findReferences / goToDefinition / documentSymbol rules and be allowed to call graphify.
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 ROOT="$(cd "$HOOKS_DIR/.." && pwd)"
 
 echo "lspServers: diagnostics stay enabled"

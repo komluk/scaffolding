@@ -2,10 +2,10 @@
 # Tests for scripts/worktree-gc.sh (temp bare origin + clone; no network).
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 GC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../scripts" && pwd)/worktree-gc.sh"
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 

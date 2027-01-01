@@ -2,9 +2,9 @@
 # scripts/copy-node-modules.sh: ignored node_modules (nested too) are copied, never linked; the source is never touched.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 S="$(cd "$HOOKS_DIR/../scripts" && pwd)/copy-node-modules.sh"
-T=$(mktmp); trap 'rm -rf "$T"' EXIT
+T=$(mktmp) || exit 1; trap 'rm -rf "$T"' EXIT
 R="$T/main"; W="$T/wt"
 git init -q -b main "$R"; git -C "$R" config user.email t@t; git -C "$R" config user.name t
 printf 'node_modules/\n.scaffolding/\n' > "$R/.gitignore"

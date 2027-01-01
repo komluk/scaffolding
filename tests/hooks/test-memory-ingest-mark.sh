@@ -2,9 +2,9 @@
 # memory-ingest-mark.sh must see context.md files through a symlinked conversations dir.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 U=11111111-1111-1111-1111-111111111111
 

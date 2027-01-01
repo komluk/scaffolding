@@ -81,10 +81,14 @@ test('progress by the judge alone (opinion) does not count; check must improve',
 test('round cap: default 4, hard cap 8 even if more is requested', async () => {
   let n = 0;
   const better = (r) => ({ exit: 1, passed: r, failed: 20 - r });
-  let r = await runTeam({}, { check: better });
-  assert.equal(r.result.reason, 'round_cap'); assert.equal(r.result.rounds, 4);
+  let r = await runTeam({}, { check: () => RED(2) });
+  assert.match(r.result.reason, /^(round_cap|no_progress_two_rounds)/); assert.ok(r.result.rounds <= 4, 'the default stays at 4 while nothing improves');
+  r = await runTeam({ rounds: 4 }, { check: better });
+  assert.equal(r.result.reason.split(' ')[0], 'round_cap'); assert.equal(r.result.rounds, 4, 'an explicit --rounds is a hard limit even with progress');
   r = await runTeam({ rounds: 99 }, { check: better });
   assert.equal(r.result.rounds, 8);
+  r = await runTeam({}, { check: better });
+  assert.equal(r.result.rounds, 8, 'the default limit moves on while every round makes progress, up to the hard cap');
 });
 
 test('all builders failed or null -> stop, never success', async () => {
@@ -316,7 +320,7 @@ const DEF_SETUP = { ok: true, reason: '', root: '/repo', base_sha: BASE, base_br
 test('split: a builder editing another builder\'s file blocks done even with a green check, until it is reverted or owned', async () => {
   const sneaky = integWith((n) => ({ files: n === 'beta' ? ['src/b.js', 'src/a.js'] : [`src/${n[0]}.js`].map((f) => (n === 'gamma' ? 'src/g.js' : f)) }));
   let r = await runTeam({ rounds: 2 }, { integ: sneaky });
-  assert.equal(r.result.status, 'stopped'); assert.match(r.result.reason, /round_cap.*outside the builders' ownership.*src\/a\.js/);
+  assert.equal(r.result.status, 'done_needs_review', 'a standing violation with check and skeptic green is never "stopped"'); assert.match(r.result.reason, /outside the builders' ownership stand, unresolved: src\/a\.js/);
   assert.equal(r.result.verified, false); assert.deepEqual(r.result.out_of_scope_files_unresolved, { 'src/a.js': ['beta'] });
   const j = r.calls.find((c) => /judge/.test(c.label)).data;
   assert.deepEqual(j.out_of_scope_files_still_in_team_diff, { 'src/a.js': ['beta'] });
@@ -328,7 +332,7 @@ test('split: a builder editing another builder\'s file blocks done even with a g
 test('split: an out-of-scope file the judge makes owned stops blocking', async () => {
   const sneaky = integWith((n) => ({ files: n === 'beta' ? ['src/b.js', 'src/a.js'] : [`src/${n === 'gamma' ? 'g' : n[0]}.js`] }));
   const r = await runTeam({ rounds: 3 }, { integ: sneaky, teamFiles: () => ['src/a.js', 'src/b.js', 'src/g.js'] });
-  assert.equal(r.result.status, 'stopped', 'file still in the team diff and still not owned by beta');
+  assert.equal(r.result.status, 'done_needs_review', 'file still in the team diff and still not owned by beta: a human must look'); assert.match(r.result.reason, /src\/a\.js/);
 });
 
 test('every mode: changed/deleted/skipped existing tests and check definitions are listed and handed to the skeptic', async () => {
@@ -377,7 +381,7 @@ test('builder work locations are in the result: after success, after integration
   assert.equal(r.result.reason, 'no_progress_two_rounds'); assert.ok(r.result.builder_work.length >= 3);
 });
 
-test('integrator never names a team-work branch under the team branch (the failure seen in the real run)', async () => {
+test('integrator never names a team-work branch under the team branch', async () => {
   const { calls } = await runTeam({}, {});
   const p = calls.find((c) => /integrate/.test(c.label)).prompt;
   assert.match(p, /team-work\/t1\/r1-<name>/); assert.doesNotMatch(p, /switch -c 'team\/t1\//);
@@ -405,7 +409,7 @@ test('flags in a raw command-line string: only trailing ones are parsed; object 
   assert.equal(none.result.status, 'done');
 });
 
-test('prose around a hash in tip (seen in the real compete run) is tolerated; a different hash or two hashes is not', async () => {
+test('prose around a hash in tip is tolerated; a different hash or two hashes is not', async () => {
   const plan = { mode: 'compete', reason: '', check: 'npm test', workers: [{ name: 'alpha', assignment: 'x', owns: [] }, { name: 'beta', assignment: 'y', owns: [] }] };
   const integ = (rr, items) => ({ ok: true, reason: '', tip: sha(1), builders: items.map((i, k) => itemOf(i.name, ['src/f.js'], { commit: sha(50 + k), merged: false })) });
   let r = await runTeam({ rounds: 1 }, { plan: () => plan, integ, advance: (s) => ({ ok: true, reason: '', tip: 'Team branch is at ' + s + '. Nothing pushed.', team_files: ['src/f.js'] }) });

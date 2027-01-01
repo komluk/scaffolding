@@ -2,9 +2,9 @@
 # memory-project-id.sh: id = sha256("owner/repo" lowercased)[:16], the same for every clone URL form.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 HOOK="$HOOKS_DIR/memory-project-id.sh"
 want="scaffold:$(printf '%s' 'komluk/scaffolding.tool' | sha256sum | cut -c1-16)"
@@ -18,7 +18,7 @@ id_for() {
 }
 
 echo "# same id for every URL form of one repo"
-for u in "git@10.0.0.1:komluk/scaffolding.tool.git" "git@gitea.example:komluk/scaffolding.tool" \
+for u in "git@192.0.2.10:komluk/scaffolding.tool.git" "git@gitea.example:komluk/scaffolding.tool" \
          "ssh://git@gitea.example:22/Komluk/Scaffolding.Tool.git" "https://gitea.example/komluk/scaffolding.tool.git/"; do
     check "$u" file_is_str "$(id_for "$u")" "$want"
 done

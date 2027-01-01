@@ -3,14 +3,14 @@
 # should, on a scratch copy of the tree.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 REPO="$(cd "$HOOKS_DIR/.." && pwd)"
 GUARD="$REPO/tests/scripts/no-python-guard.sh"
 
 check "the repo is clean" bash "$GUARD" "$REPO"
 
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/hooks" "$T/tests/scripts" "$T/.github"
 git -C "$T" init -q . 2>/dev/null

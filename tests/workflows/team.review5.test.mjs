@@ -28,8 +28,8 @@ test('B2 a check may only cd into a literal relative directory, and may not writ
   }
   for (const c of ['cd app/backend-node && npm test', 'cd app && cd ../app2 && npm test'.replace('cd ../app2', 'cd sub'), 'cd "app dir" && npm test'.replace('"app dir"', '"app"'), 'cd ./app && npm test', "awk '$2>3 {print $1}' x.txt > out.txt && npm test", 'cat /etc/hostname > /tmp/x && npm test']) assert.equal((await runTeam({ check: c, rounds: 1 }, {})).result.status, 'done', c);
   assert.equal((await runTeam({ rounds: 1 }, { plan: () => ({ ...solo, check: 'cd - && npm test' }) })).result.status, 'stopped', 'a planner check with cd - is not "standard", it is refused');
-  const t2 = 'cd app/backend-node && npm run typecheck && npm run lint && npx vitest run --reporter=dot ' + ['a-auth', 'b-lifecycle', 'c-repository', 'd-state-db'].map((n) => `--exclude tests/integration/${n}.test.ts`).join(' ');
-  assert.equal((await runTeam({ check: t2, rounds: 1 }, {})).result.status, 'done', 'a representative T2-style check stays legal');
+  const longCheck = 'cd app/backend-node && npm run typecheck && npm run lint && npx vitest run --reporter=dot ' + ['a-auth', 'b-lifecycle', 'c-repository', 'd-state-db'].map((n) => `--exclude tests/integration/${n}.test.ts`).join(' ');
+  assert.equal((await runTeam({ check: longCheck, rounds: 1 }, {})).result.status, 'done', 'a representative check-style check stays legal');
 });
 
 test('B3 the check\'s own script is protected in every spelling: ./verify, ./ci && .., cd app && ./gate, bash verify, ./gradlew test, --config=tools/vt.ts', async () => {

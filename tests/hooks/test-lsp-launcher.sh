@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # lsp/launch.js: runs the real language server when it is on PATH, otherwise answers as a no-op LSP server so Claude
 # Code does not print "its program wasn't found". Also guards that every plugin.json lspServers entry uses it.
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 ROOT="$(cd "$HOOKS_DIR/.." && pwd)"
 LAUNCH="$ROOT/lsp/launch.js"
 PJ="$ROOT/.claude-plugin/plugin.json"
 NODE="$(command -v node)"
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/empty" "$T/bin"
 

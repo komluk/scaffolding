@@ -2,10 +2,10 @@
 # block-subagent / block-force-push / block-destructive-rm / block-env-write: exit 2 = deny, 0 = allow.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 command -v node >/dev/null 2>&1 || { bad "node is required"; finish; exit; }
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 
 # run <hook> <json>  -> sets RC and ERR

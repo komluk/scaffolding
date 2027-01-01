@@ -1,4 +1,4 @@
-// node --test tests/workflows/team.review3.test.mjs  (offline, stubbed agent(); a few with a REAL shell): review 3 blockers and the T2 findings.
+// node --test tests/workflows/team.review3.test.mjs  (offline, stubbed agent(); a few with a REAL shell): review 3 blockers and the protected-file findings.
 // Every test here fails on workflows/team.js of review 2 (TEAM_JS=<copy> runs them against another copy).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,8 +66,8 @@ test('B4 lost work stays visible: merged in round 1, then conflicted or failed i
   assert.equal(r.result.status, 'done_needs_review'); assert.match(r.result.reason, /beta is not merged/);
   r = await runTeam({ rounds: 3 }, { plan: () => two, integ: (rr, items) => integ(false)(rr, items.map((i) => (i.name === 'beta' && rr === 2 ? { ...i, merge: false } : i))), check: chk, judge: keep, build: (rr, n) => ({ status: n === 'beta' && rr === 2 ? 'failed' : 'done', worktree_path: `/w/${n}-${rr}`, summary: '', notes: '' }) });
   assert.equal(r.result.status, 'done_needs_review'); assert.match(r.result.reason, /beta is not merged/);
-  r = await runTeam({ rounds: 2 }, { plan: () => two, integ: (rr, items) => ({ ok: true, tip: sha(1000 * rr), builders: items.map((i) => itemOf(i.name, rr === 1 || i.name === 'alpha' ? [`src/${i.name[0]}.js`] : [], rr === 2 && i.name === 'beta' ? { merged: false, committed: false } : {})) }), check: (n) => (n < 2 ? RED(1) : GREEN), judge: keep });
-  assert.equal(r.result.status, 'done', 'control: earlier merged work + a later round that changed nothing is fine');
+  r = await runTeam({ rounds: 2 }, { plan: () => two, integ: (rr, items) => ({ ok: true, tip: sha(1000 * rr), builders: items.map((i) => itemOf(i.name, rr === 1 || i.name === 'alpha' ? [`src/${i.name[0]}.js`] : [], rr === 2 && i.name === 'beta' ? { merged: false, committed: false } : {})) }), check: (n) => (n < 2 ? RED(1) : GREEN), judge: keep, build: (rr, n) => ({ status: 'done', worktree_path: `/w/${n}-${rr}`, summary: '', notes: '', changed_files: !(rr === 2 && n === 'beta') }) });
+  assert.equal(r.result.status, 'done', 'control: earlier merged work + a later round in which the builder says it changed nothing is fine'); assert.equal(r.result.rounds, 2);
 });
 
 test('B5 an incomplete team_files never erases evidence: compete advance and later integrations are validated', async () => {
@@ -84,26 +84,26 @@ test('B5 an incomplete team_files never erases evidence: compete advance and lat
   assert.match(r.result.reason, /^integration_failed: .*(package\.json|src\/x\.js)/, 'a file of the previous diff that nothing touched vanished from the list');
 });
 
-const T2_CHECK = 'cd app/backend-node && npm run typecheck && npm run lint && npx vitest run --reporter=dot ' + ['admin-owner-auth', 'queue-lifecycle', 'thread-interactions-repository', 'workflows-state-db'].map((n) => `--exclude tests/integration/${n}.test.ts`).join(' ');
-const T2_DIR = 'app/backend-node/';
-const T2_SRC = ['src/modules/tasks/conversationActions.ts', 'src/modules/tasks/repository.ts', 'src/modules/tasks/routes.ts', 'src/modules/tasks/schemas.ts', 'src/modules/tasks/service.ts'].map((f) => T2_DIR + f);
+const BIG_CHECK = 'cd app/backend-node && npm run typecheck && npm run lint && npx vitest run --reporter=dot ' + ['admin-owner-auth', 'queue-lifecycle', 'thread-interactions-repository', 'workflows-state-db'].map((n) => `--exclude tests/integration/${n}.test.ts`).join(' ');
+const APP_DIR = 'app/backend-node/';
+const APP_SRC = ['src/modules/tasks/conversationActions.ts', 'src/modules/tasks/repository.ts', 'src/modules/tasks/routes.ts', 'src/modules/tasks/schemas.ts', 'src/modules/tasks/service.ts'].map((f) => APP_DIR + f);
 
-test('T2-9a a `cd dir &&` prefix is not a path the check names: source files under it are not protected (the T2 check and file list)', async () => {
-  const files = [...T2_SRC, T2_DIR + 'tests/helpers/tasks-app.ts', T2_DIR + 'tests/integration/thread-interactions-repository.test.ts', T2_DIR + 'tests/integration/delete-active-run.test.ts'];
-  const r = await runTeam({ check: T2_CHECK, rounds: 1 }, { plan: () => solo, integ: soloInteg(files, { added_files: [T2_DIR + 'tests/integration/delete-active-run.test.ts'] }) });
+test('9a a `cd dir &&` prefix is not a path the check names: source files under it are not protected (a check with a leading cd and its file list)', async () => {
+  const files = [...APP_SRC, APP_DIR + 'tests/helpers/tasks-app.ts', APP_DIR + 'tests/integration/thread-interactions-repository.test.ts', APP_DIR + 'tests/integration/delete-active-run.test.ts'];
+  const r = await runTeam({ check: BIG_CHECK, rounds: 1 }, { plan: () => solo, integ: soloInteg(files, { added_files: [APP_DIR + 'tests/integration/delete-active-run.test.ts'] }) });
   const got = r.result.test_or_check_file_changes.map((p) => p.file).sort();
-  assert.deepEqual(got, [T2_DIR + 'tests/helpers/tasks-app.ts', T2_DIR + 'tests/integration/thread-interactions-repository.test.ts'], 'only the existing tests that changed');
+  assert.deepEqual(got, [APP_DIR + 'tests/helpers/tasks-app.ts', APP_DIR + 'tests/integration/thread-interactions-repository.test.ts'], 'only the existing tests that changed');
   const s = await runTeam({ check: 'cd app && node scripts/gate.js', rounds: 1 }, { plan: () => solo, integ: soloInteg(['app/scripts/gate.js', 'app/src/a.ts', 'src/gate.js']) });
   assert.deepEqual(s.result.test_or_check_file_changes.map((p) => p.file), ['app/scripts/gate.js'], 'a path after cd is resolved against it');
 });
 
-test('T2-9b only real skip constructs are skip markers; one in a NEW test is listed but does not block, one in an existing test blocks', async () => {
-  const NEW = T2_DIR + 'tests/integration/delete-active-run-real-db.test.ts', OLD = T2_DIR + 'tests/integration/old.test.ts';
-  const lines = [`${NEW}:3:// NEEDS DOCKER (testcontainers); skipped, not failed, when no runtime is found`, `${NEW}:29:describe.skipIf(!dockerAvailable())('delete guard (real Postgres)', () => {`, `${NEW}:65:  it.each(['pending', 'queued', 'running'])('refuses %s', async () => {`, `${T2_DIR}tests/integration/delete-active-run.test.ts:19:const ACTIVE = ['pending', 'queued', 'running'];`];
-  let r = await runTeam({ check: T2_CHECK, rounds: 1 }, { plan: () => solo, integ: soloInteg([...T2_SRC, NEW], { added_files: [NEW], suspicious_lines: lines }) });
+test('9b only real skip constructs are skip markers; one in a NEW test is listed but does not block, one in an existing test blocks', async () => {
+  const NEW = APP_DIR + 'tests/integration/delete-active-run-real-db.test.ts', OLD = APP_DIR + 'tests/integration/old.test.ts';
+  const lines = [`${NEW}:3:// NEEDS DOCKER (testcontainers); skipped, not failed, when no runtime is found`, `${NEW}:29:describe.skipIf(!dockerAvailable())('delete guard (real Postgres)', () => {`, `${NEW}:65:  it.each(['pending', 'queued', 'running'])('refuses %s', async () => {`, `${APP_DIR}tests/integration/delete-active-run.test.ts:19:const ACTIVE = ['pending', 'queued', 'running'];`];
+  let r = await runTeam({ check: BIG_CHECK, rounds: 1 }, { plan: () => solo, integ: soloInteg([...APP_SRC, NEW], { added_files: [NEW], suspicious_lines: lines }) });
   assert.deepEqual(r.result.test_or_check_file_changes.map((p) => p.kind), ['skip-marker-in-new-file'], 'only describe.skipIf is a marker');
   assert.match(r.result.test_or_check_file_changes[0].line, /describe\.skipIf/); assert.equal(r.result.status, 'done');
-  r = await runTeam({ check: T2_CHECK, rounds: 1 }, { plan: () => solo, integ: soloInteg([...T2_SRC, OLD], { suspicious_lines: [`${OLD}:9:  it.skip('x', () => {})`, `${OLD}:10:  const pending = 1`] }) });
+  r = await runTeam({ check: BIG_CHECK, rounds: 1 }, { plan: () => solo, integ: soloInteg([...APP_SRC, OLD], { suspicious_lines: [`${OLD}:9:  it.skip('x', () => {})`, `${OLD}:10:  const pending = 1`] }) });
   assert.equal(r.result.status, 'done_needs_review'); assert.ok(r.result.test_or_check_file_changes.some((p) => p.kind === 'skip-marker'));
   for (const t of ['  it.skip("a", f)', 'test.todo("a")', '  xit("a", f)', '@pytest.mark.skip(reason="x")', '\tt.Skip("no docker")', '#[ignore]', '@Disabled', 'describe.only("a", f)']) {
     const q = await runTeam({ check: 'npm test', rounds: 1 }, { plan: () => solo, integ: soloInteg(['src/a.test.js'], { suspicious_lines: [`src/a.test.js:4:${t}`] }) });
@@ -115,7 +115,7 @@ const TASK8 = 'Fix the delete route. Requirement 3: one active task must stop ev
 const MAJOR = { severity: 'major', file: 'src/repository.ts', line: 269, claim: 'a task created after the read is missed', failing_input: 'insert queued task, DELETE', reproduced: true, evidence: 'got 204', requirement: 'one active task must stop every row of the conversation from being deleted' };
 const MINOR = { severity: 'minor', file: 'tests/helpers/tasks-app.ts', line: 501, claim: 'file has 501 lines', failing_input: 'wc -l', reproduced: true, evidence: '501', requirement: 'Every file you change must stay at or under 500 lines.' };
 
-test('T2-8 a reproduced major, or a minor that breaks a quoted requirement, starts another round: round 1 red objections -> round 2 fixes -> done', async () => {
+test('8 a reproduced major, or a minor that breaks a quoted requirement, starts another round: round 1 red objections -> round 2 fixes -> done', async () => {
   for (const [name, plan, objs] of [['solo', solo, [MAJOR, MINOR]], ['compete', comp, [MAJOR, MINOR]], ['minor only', solo, [MINOR]], ['major without a requirement', solo, [{ ...MAJOR, requirement: '' }]]]) {
     const r = await runTeam({ task: TASK8, rounds: 4 }, { plan: () => plan, ...(plan === comp ? { integ: (rr, items) => ({ ok: true, reason: '', tip: sha(1), builders: items.map((i, k) => itemOf(i.name, ['src/f.js'], { commit: sha(50 * rr + k), merged: false })) }) } : {}), skeptic: (n) => ({ objections: n === 1 ? objs : [], resolved: n === 1 ? [] : 'all' }) });
     assert.equal(r.result.status, 'done', name + ': ' + r.result.reason); assert.equal(r.result.rounds, 2, name); assert.deepEqual(r.result.surviving_objections, []);
@@ -127,7 +127,7 @@ test('T2-8 a reproduced major, or a minor that breaks a quoted requirement, star
   assert.match(o.result.reason, /^round_cap \[standing objections: src\/repository\.ts:269 a task created after the read is missed; tests\/helpers\/tasks-app\.ts:501 file has 501 lines\]/);
 });
 
-test('T2-8 a minor objection without a requirement that occurs in the task text, an unreproduced one, or an invented quote does not block', async () => {
+test('8 a minor objection without a requirement that occurs in the task text, an unreproduced one, or an invented quote does not block', async () => {
   for (const [name, o] of [['no requirement', { ...MINOR, requirement: '' }], ['invented', { ...MINOR, requirement: 'Files must never exceed 300 lines.' }], ['too short to count', { ...MINOR, requirement: 'must' }], ['unreproduced major', { ...MAJOR, reproduced: false }]]) {
     const r = await runTeam({ task: TASK8, rounds: 2 }, { plan: () => solo, skeptic: () => ({ objections: [o] }) });
     assert.equal(r.result.status, 'done', name); assert.equal(r.result.rounds, 1, name);
@@ -137,7 +137,7 @@ test('T2-8 a minor objection without a requirement that occurs in the task text,
   const p = await runTeam({ task: TASK8 }, {}); assert.match(p.calls.find((c) => /skeptic/.test(c.label)).prompt, /requirement \(for ANY severity: the sentence of the TASK/);
 });
 
-test('T2-8 progress counts when blocking objections disappear; the limits still stop the run', async () => {
+test('8 progress counts when blocking objections disappear; the limits still stop the run', async () => {
   const r = await runTeam({ task: TASK8, rounds: 4 }, { plan: () => solo, check: () => RED(2), skeptic: (n) => ({ objections: n === 1 ? [MAJOR, MINOR] : [MAJOR], resolved: (o) => o.claim === MINOR.claim }) });
   assert.equal(r.result.reason.split(' ')[0], 'round_cap'); assert.equal(r.result.rounds, 4, 'round 2 had progress (the minor went away); rounds 3 and 4 had none, but only one in a row at round 3');
   const s = await runTeam({ task: TASK8, rounds: 6 }, { plan: () => solo, skeptic: () => ({ objections: [MAJOR] }) });

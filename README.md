@@ -1,6 +1,6 @@
 # claude-scaffolding
 
-[![Version](https://img.shields.io/badge/version-2.44.0-blue?style=flat-square)](https://github.com/komluk/scaffolding/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE) [![Works with Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2?style=flat-square)](https://github.com/komluk/scaffolding) [![Agents](https://img.shields.io/badge/agents-13-orange?style=flat-square)](agents/) [![Skills](https://img.shields.io/badge/skills-39-orange?style=flat-square)](skills/) [![Commands](https://img.shields.io/badge/commands-22-orange?style=flat-square)](commands/) [![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/komluk-scaffolding)](https://www.claudepluginhub.com/plugins/komluk-scaffolding?ref=badge)
+[![Version](https://img.shields.io/badge/version-2.45.0-blue?style=flat-square)](https://github.com/komluk/scaffolding/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE) [![Works with Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2?style=flat-square)](https://github.com/komluk/scaffolding) [![Agents](https://img.shields.io/badge/agents-13-orange?style=flat-square)](agents/) [![Skills](https://img.shields.io/badge/skills-39-orange?style=flat-square)](skills/) [![Commands](https://img.shields.io/badge/commands-22-orange?style=flat-square)](commands/) [![Listed on ClaudePluginHub](https://www.claudepluginhub.com/badge/komluk-scaffolding)](https://www.claudepluginhub.com/plugins/komluk-scaffolding?ref=badge)
 
 Spec-driven multi-agent orchestration for Claude Code — pure markdown, zero backend,
 runs on the stock runtime. 13 agents, 39 skills, 22 commands, 23 hooks, per-phase model
@@ -117,20 +117,39 @@ heavy**.
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `--check` | detected | Command that proves the work (exit 0). If you give one that is unusable (empty, multi-line, cannot fail such as `true`, over 4000 characters), the run returns `error` before any agent starts; it is never replaced. If you give none and none can be determined: one builder, one round, result not verified |
+| `--check` | detected | Command that proves the work (exit 0). If you give one that is unusable (empty, multi-line, cannot fail such as `true`, over 4000 characters), the run returns `error` before any agent starts; it is never replaced. If you give none and none can be determined: one builder, one round, result not verified. Give it on one line; a multi-line or too long command is refused |
 | `--mode` | coordinator decides | `split` (separate files) or `compete` (same problem). The coordinator may still choose `solo` |
 | `--workers` | 3 (max 5) | Builders |
-| `--rounds` | 4 (max 8) | Round limit |
+| `--rounds` | 4, extended up to 8 while rounds make progress | An explicit value (max 8) is a hard limit |
 
 The result is the branch `team/<id>`; your checkout is not switched and nothing
-is merged into your branch. Uncommitted changes are not part of the input.
+is merged into your branch. Whatever the status, the calling session is
+instructed not to merge or push the team branch unless you asked for it.
+Uncommitted changes are not part of the input.
+
+If a builder reported `done` or `partial` but the integrator saw no changes or
+left files behind, a fresh integrator checks once more, and both replies are
+combined. Work that still cannot be merged, also after an earlier merge of that
+builder, is reported to the coordinator as `unintegrated_work`. Its worktree is
+kept and that builder may read it to finish; the mark is cleared once its work is
+merged.
 A red check leads to the next round, within the round limit and the stop rules
 (for example two rounds without progress, or a check that cannot be executed).
 Status is `done`, `done_needs_review` (check passed, a human must look),
-`stopped` or `error`. Any change to an existing test or to check configuration,
-or a planner-chosen check that is neither quoted in backticks in the task (with a
-space, path or file extension in it) nor a plain standard command with a few safe
-options, ends as `done_needs_review`.
+`stopped` or `error`. A planner-chosen check that is neither quoted in backticks
+in the task (with a space, path or file extension in it) nor a plain standard
+command with a few safe options ends as `done_needs_review`. Uncommitted changes left in a builder worktree at cleanup also turn `done` into `done_needs_review`, listed in `dirty_builder_worktrees` (ignored files and files a later merge brought in do not count; in `compete` only integrated builders count, so a losing builder does not change the result). A compete winner that left finished work outside its commit ends the same way.
+
+The skeptic is asked for a verdict on every changed existing test or check
+configuration file (`protected_file_verdicts`). `done` needs a current
+`legitimate` verdict with evidence on each; a missing one gives
+`done_needs_review`, and `weakens` is a blocking objection. In `split` mode, the
+coordinator can grant a builder a file it edited without owning it (concrete
+file paths only, not overlapping another active builder's files); the file then
+needs the same verdict (`granted_out_of_scope`). Every grant the judge made is listed in `grants` (builder, files, reason, round). The skeptic sees every builder's ownership and each grant with its reason; that reason is the judge's claim, not evidence, and the task takes precedence. Editing a granted file is not an ownership breach by itself, but the skeptic may still object if the grant contradicts the task or the change is wrong. An out-of-scope change left
+unresolved, with a green check and no blocking objection, ends as
+`done_needs_review` naming the file, also when the coordinator cannot be asked or
+every builder of the next round fails.
 
 If your checkout's fingerprint (HEAD, branch, `git status`, `git diff HEAD`)
 differs between start and end, or cannot be compared, every exit reports it
@@ -145,7 +164,11 @@ literal relative directory, or an absolute path that is in your checkout (also
 after `>`, `<`, `=` or attached to an option) or resolves into it through a
 symlink. A builder that changed
 files in the last round it took part in must be merged (except in `compete`,
-where only the winner is). An objection blocks `done` when the skeptic
+where only the winner is). For a builder that ran and ended partial or failed,
+with no conflict and no unintegrated work, the coordinator may state, with a
+reason, that another builder, which merged work in a later round, finished it.
+This is listed in `completed_statements` and gives `done_needs_review`, never
+`done`. An objection blocks `done` when the skeptic
 reproduced it and it is critical or major, or breaks a requirement quoted word
 for word from the task. It stands until a skeptic reply with a valid check proof
 reports it fixed, with evidence, on a changed team branch; every exit other than
@@ -156,6 +179,13 @@ An agent that reports `ok=false` for a git step or the check is not asked again.
 `done`.
 Flags left at the end of the task text in an object argument are an `error`. In headless mode (`claude -p`) set
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
+
+Known limits of the team run:
+- The integrator may report work as merged when it is not on the branch; a later round may not notice.
+- When a merge conflicts on several files and a later round merges only some of them, the result may not name the missing ones.
+- An agent occasionally declines to write the check script. The run then stops before any builder starts, with the reason in the result; start it again.
+
+Read the diff of `team/<id>` before you merge it.
 
 ## Commit validation
 
@@ -248,7 +278,7 @@ claude-scaffolding/
 │                    agents/skills overview, responsibility matrix)
 ├── validators/     Validation scripts (circuit-breaker, validate-agent-frontmatter, validate-agent-output, validate-skill)
 ├── output-styles/  output-frontmatter definition
-├── workflows/      `workflow.yaml` (step graph for `/specs:run`), `team.js` (`/scaffolding:team`)
+├── workflows/      `workflow.yaml` (step graph for `/specs:run`), `team.js` (`/scaffolding:team`), `team-prompts.js` (internal to `team`, not run directly)
 ├── CLAUDE.md       Main project prompt
 └── settings.json   Hooks + statusline + permissions
 ```

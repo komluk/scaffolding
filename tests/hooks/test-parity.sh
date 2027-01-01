@@ -6,7 +6,7 @@
 # Re-record (only when a behaviour change is intended and reviewed): see tests/hooks/parity/README.md.
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 if ! command -v node >/dev/null 2>&1; then
     bad "node is required (>=22) for the parity runner"

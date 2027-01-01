@@ -4,10 +4,10 @@
 # shellcheck disable=SC2016  # single quotes are intentional: the payloads are literal shell text
 # shellcheck source=lib.sh
 # shellcheck source-path=SCRIPTDIR
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 
 command -v node >/dev/null 2>&1 || { bad "node is required"; finish; exit; }
-T="$(mktmp)"
+T="$(mktmp)" || exit 1
 trap 'rm -rf "$T"' EXIT
 
 run() { printf '%s' "$2" | bash "$HOOKS_DIR/$1.sh" >"$T/out" 2>"$T/err"; RC=$?; ERR="$(cat "$T/err")"; }
